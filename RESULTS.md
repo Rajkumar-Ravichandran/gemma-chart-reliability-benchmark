@@ -1,0 +1,39 @@
+# Gemma 4 results
+
+## Primary evaluation
+
+ChartScope evaluated `mlx-community/gemma-4-e4b-it-4bit` at immutable Hugging Face revision `475b9088d29754a3379866cf5aeb6b41acd313c2` using MLX-VLM 0.7.10 on an Apple Silicon MacBook Pro (M1 Pro, 16 GB). The run used image-only inputs, greedy decoding, and the frozen ChartScope v1 protocol.
+
+| Measure | Result |
+|---|---:|
+| Evaluation charts / questions | 360 / 1,440 |
+| Accuracy (all questions; abstentions incorrect) | 32.9% |
+| Cluster-bootstrap 95% interval | 30.5–35.5% |
+| Valid structured response rate | 100% |
+| Coverage | 99.4% |
+| Visual-reading accuracy | 57.4% |
+| Reasoning accuracy | 8.5% |
+| Mean inference time | 5.21 s/chart |
+| Independent source seed clusters | 60 |
+
+Reasoning is a clear weakness under this protocol. Numeric difference and trend questions account for much of the error; the deterministic error gallery in the generated report gives inspectable examples. The interval resamples source-seed clusters conditional on the six tested style presets. Those presets are held-out settings of one renderer, not independent chart templates.
+
+## Visual-reliance controls
+
+The following controls used the same 36-chart subset (two examples per chart-family/style cell; 144 questions per condition):
+
+| Input condition | Accuracy (all) | Coverage | Parse rate |
+|---|---:|---:|---:|
+| Correct chart image + question | 32.6% | 100% | 100% |
+| Question only | 0.0% | 0.0% | 0.0% |
+| Wrong chart matched by family/style + question | 8.3% | 100% | 100% |
+
+The controls support the conclusion that answers depend on image content on this subset. Question-only produced no parseable structured answers, so its zero accuracy reflects abstention/format failure as well as lack of visual information. The wrong-image result is the cleaner content-dependence comparison. This 36-chart control sample is small and descriptive; it is not a substitute for a powered comparison across the full evaluation set.
+
+## Reproducing
+
+Generate data and run the three local conditions with the commands in [README.md](README.md#run-gemma-4-locally). Score each run with `chartscope score`. Raw predictions, per-question scores, galleries, and complete run provenance are generated locally under `artifacts/` and are excluded from Git; model weights remain in the Hugging Face cache. No API key or hosted service is needed.
+
+## Scope
+
+These measurements describe one quantized checkpoint, prompt, local runtime, renderer, and synthetic task set. They do not estimate accuracy on real business, scientific, or news charts. See [PLAN.md](PLAN.md) for the protocol and limitations.

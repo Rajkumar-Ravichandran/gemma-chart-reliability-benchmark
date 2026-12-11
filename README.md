@@ -88,3 +88,5 @@ pytest
 - The primary evaluation measures the declared chart families and four question types, not broad visual intelligence.
 
 See [PLAN.md](PLAN.md) for the frozen protocol and acceptance criteria.
+
+The completed Gemma 4 evaluation and matched visual-reliance controls are summarized in [RESULTS.md](RESULTS.md).
