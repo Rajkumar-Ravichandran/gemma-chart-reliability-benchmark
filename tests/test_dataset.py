@@ -1,0 +1,82 @@
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from chartscope.dataset import _slope, generate_dataset, read_jsonl, validate_split_isolation
+
+
+def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
+    manifest = json.loads((dataset_dir / "protocol.json").read_text())
+    assert manifest["dev"]["examples"] == 24
+    assert manifest["eval"]["examples"] == 360
+    dev = read_jsonl(dataset_dir / "inputs/dev.jsonl")
+    evaluation = read_jsonl(dataset_dir / "inputs/eval.jsonl")
+    assert {row["source_seed"] for row in dev}.isdisjoint({row["source_seed"] for row in evaluation})
+    assert {row["style_preset"] for row in dev}.isdisjoint({row["style_preset"] for row in evaluation})
+    assert {row["chart_family"] for row in evaluation} == {"bar", "line", "scatter"}
+    scatter_rows = [row for row in read_jsonl(dataset_dir / "gold/eval.jsonl") if row["chart_spec"]["chart_family"] == "scatter" and row["style_preset"] == "eval_reference"]
+    assert scatter_rows
+    for scatter in scatter_rows:
+        labels = scatter["chart_spec"]["labels"]
+        values = scatter["chart_spec"]["values"]
+        assert labels == ["1", "2", "3", "4", "5", "6"]
+        assert not all(a < b for a, b in zip(values, values[1:]))
+        assert not all(a > b for a, b in zip(values, values[1:]))
+        expected_trend = "increasing" if _slope([float(value) for value in values]) > 0 else "decreasing"
+        assert scatter["answers"]["identify_trend"]["answer"] == expected_trend
+    scatter_input = next(row for row in read_jsonl(dataset_dir / "inputs/eval.jsonl") if row["chart_family"] == "scatter")
+    trend_question = next(q["text"] for q in scatter_input["questions"] if q["id"] == "identify_trend")
+    assert trend_question == "What is the direction of association between x and y?"
+
+
+def test_model_inputs_do_not_contain_gold_or_source_data(dataset_dir: Path) -> None:
+    for split in ("dev", "eval"):
+        rows = read_jsonl(dataset_dir / "inputs" / f"{split}.jsonl")
+        for row in rows:
+            assert "answers" not in row
+            assert "source_data" not in row
+            assert "chart_spec" not in row
+            assert "transformation" not in row
+            assert "scale_factor" not in row
+            assert {"id", "text"} == set(row["questions"][0])
+            difference_question = next(q["text"] for q in row["questions"] if q["id"] == "calculate_difference")
+            assert "highest and lowest" in difference_question
+            assert "position" not in difference_question
+        gold_ids = {row["example_id"] for row in read_jsonl(dataset_dir / "gold" / f"{split}.jsonl")}
+        assert gold_ids == {row["example_id"] for row in rows}
+
+
+def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    generate_dataset(first)
+    generate_dataset(second)
+    paths = ["images/dev/dev-bar-0000-dev_clean.png", "images/eval/eval-scatter-0100-eval_reference.png"]
+    for relative in paths:
+        assert (first / relative).read_bytes() == (second / relative).read_bytes()
+    assert (first / "inputs/eval.jsonl").read_bytes() == (second / "inputs/eval.jsonl").read_bytes()
+
+
+def test_scaled_pair_changes_numeric_answers_by_two(dataset_dir: Path) -> None:
+    gold = {row["example_id"]: row for row in read_jsonl(dataset_dir / "gold/eval.jsonl")}
+    base = gold["eval-bar-0100-eval_reference"]
+    scaled = gold["eval-bar-0100-eval_scaled"]
+    for task_id, answer in base["answers"].items():
+        other = scaled["answers"][task_id]
+        if answer["answer_type"] == "numeric":
+            assert other["answer"] == 2 * answer["answer"]
+        else:
+            assert other["answer"] == answer["answer"]
+
+
+def test_split_checker_rejects_a_shared_seed(tmp_path: Path, dataset_dir: Path) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    eval_path = copied / "inputs/eval.jsonl"
+    rows = read_jsonl(eval_path)
+    rows[0]["source_seed"] = 0
+    eval_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Source seeds cross splits"):
+        validate_split_isolation(copied)
+

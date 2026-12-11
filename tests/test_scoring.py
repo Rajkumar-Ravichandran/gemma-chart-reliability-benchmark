@@ -1,0 +1,74 @@
+import json
+from pathlib import Path
+
+from chartscope.dataset import read_jsonl
+from chartscope.inference import run_inference, run_oracle
+from chartscope.scoring import _answer_map, _is_correct, score_run
+
+
+def test_numeric_tolerance_and_categorical_exactness() -> None:
+    assert _is_correct(10.08, {"answer": 10.0, "answer_type": "numeric"})[0]
+    assert not _is_correct(10.2, {"answer": 10.0, "answer_type": "numeric"})[0]
+    assert _is_correct("Increasing.", {"answer": "increasing", "answer_type": "category"})[0]
+    assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
+
+
+def test_invalid_and_partial_json_are_detected() -> None:
+    assert _answer_map("not json") is None
+    parsed = _answer_map('prefix {"answers":[{"id":"x","answer":1}]} suffix')
+    assert parsed is not None and parsed["x"]["answer"] == 1
+    assert _answer_map('{"answers":"wrong shape"}') is None
+
+
+def test_offline_fixture_runs_controls_and_scores_abstentions(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "fixture-run"
+    metadata = run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    assert metadata["fixture_backend_is_not_model_evidence"] is True
+    scored = score_run(dataset_dir, run_dir)
+    assert scored["overall"]["n"] == 360 * 4
+    assert scored["overall"]["coverage"] == 0.0
+    assert scored["overall"]["accuracy_all"] == 0.0
+    assert scored["overall"]["accuracy_attempted"] is None
+
+    wrong_dir = tmp_path / "wrong-image-run"
+    run_inference(dataset_dir, wrong_dir, split="eval", backend_name="fixture", control="wrong_image")
+    inputs = read_jsonl(dataset_dir / "inputs/eval.jsonl")
+    wrong = {row["example_id"]: row for row in jsonl(wrong_dir / "predictions.jsonl")}
+    for row in inputs:
+        assert wrong[row["example_id"]]["presented_image"] != row["image"]
+
+
+def test_source_data_oracle_is_explicit_upper_bound(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "oracle"
+    metadata = run_oracle(dataset_dir, run_dir)
+    assert metadata["backend"] == "source-data-oracle-upper-bound"
+    assert "not comparable" in metadata["warning"]
+    scored = score_run(dataset_dir, run_dir)
+    assert scored["overall"]["accuracy_all"] == 1.0
+
+
+def test_balanced_per_cell_smoke_can_be_scored(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "balanced"
+    metadata = run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture", per_cell=1)
+    assert metadata["example_count"] == 3 * 6
+    scored = score_run(dataset_dir, run_dir)
+    assert scored["overall"]["n"] == 3 * 6 * 4
+    assert scored["overall"]["accuracy_all_cluster_bootstrap"]["accuracy_all_95_ci"] is None
+
+
+def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "malformed"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    first = read_jsonl(dataset_dir / "inputs/eval.jsonl")[0]
+    response = {"answers": [{"id": q["id"], "answer": "x", "abstain": False} for q in first["questions"]]}
+    records = jsonl(run_dir / "predictions.jsonl")
+    records[0]["raw_response"] = json.dumps(response)
+    (run_dir / "predictions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+    result = score_run(dataset_dir, run_dir)
+    own = [row for row in result["rows"] if row["example_id"] == first["example_id"]]
+    assert all(not row["parse_ok"] for row in own)
+
+
+def jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
