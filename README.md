@@ -67,7 +67,7 @@ data/
 └── protocol.json
 ```
 
-The development/evaluation split uses separate source-data seeds and template families. Every question and visual variant derived from a source chart stays in the same split. Numeric answers are correct within `max(0.05, 1% of |gold|)`; categorical answers require normalized exact match. Invalid responses and abstentions count as incorrect for all-question accuracy and are also reported separately.
+The development/evaluation split uses separate source-data seeds and style presets. Every question and visual variant derived from a source chart stays in the same split. Numeric answers are correct within `max(0.05, 1% of |gold|)`; categorical answers require normalized exact match. Invalid responses and abstentions count as incorrect for all-question accuracy and are also reported separately.
 
 ## Reports and reproducibility
 
