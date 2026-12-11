@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chartscope-benchmark"
+version = "0.1.0"
+description = "A reproducible local benchmark for visual chart reading and reasoning with Gemma 4"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["Pillow==12.1.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<9"]
+mlx = ["mlx-vlm==0.7.10; platform_system == 'Darwin' and platform_machine == 'arm64'"]
+
+[project.scripts]
+chartscope = "chartscope.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+

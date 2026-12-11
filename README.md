@@ -1,0 +1,90 @@
+# ChartScope
+
+**ChartScope is a reproducible local benchmark for chart reading and reasoning with Gemma 4.** It tests whether a multimodal model uses the chart image, whether accuracy changes across visual styles, and where it makes errors. It is designed to run without a hosted model API or API key.
+
+This repository contains a controlled synthetic benchmark, not evidence about performance on real business, scientific, or news charts. It deliberately separates visual reading from reasoning and keeps model inputs separate from source data and answer labels. The evaluation styles are held-out parameter presets in the same renderer; they are not independent chart templates.
+
+## Why this is a useful DS project
+
+- Deterministic, versioned synthetic data with known answers and explicit split isolation.
+- Image-only evaluation plus question-only and wrong-image negative controls.
+- Reading and reasoning metrics reported separately, with task/style slices, clustered uncertainty, abstentions, and failure examples.
+- Answer-preserving visual pairs and an answer-changing axis-scale pair test robustness and visual reliance.
+- A local, quantized Gemma 4 vision model path for Apple Silicon; the evaluation harness itself is model-independent and runs offline.
+
+## Quick start: offline pipeline
+
+Python 3.11 or newer is required. The offline fixture does not download any model or dataset.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+chartscope demo --out ./artifacts/offline-demo
+```
+
+Open `./artifacts/offline-demo/report-fixture/report.md`. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
+
+## Run Gemma 4 locally
+
+The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/gemma-4-e4b-it-4bit`](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), pinned to revision `475b9088d29754a3379866cf5aeb6b41acd313c2`. The checkpoint is about 5.15 GB. Its source model is Google Gemma 4 E4B instruction-tuned; review the [model card](https://huggingface.co/google/gemma-4-E4B-it) and license terms before use. MLX-VLM is the only supported model runtime in version 0.1.
+
+The first model run needs internet to fetch the approximately 5.15 GB checkpoint. After it is cached, inference runs locally; allow additional unified memory for the runtime. The selected 4-bit E4B model is intended to fit the 16 GB Apple Silicon laptop used to build this repo, but generation speed depends on chart count and other running apps. No OpenAI, Anthropic, Google, or AWS API key is used.
+
+```bash
+python -m pip install -e '.[mlx,dev]'
+chartscope generate --out ./artifacts/data
+
+# Smoke the model on one example in every chart-family/style cell (18 charts).
+chartscope run --data ./artifacts/data --split eval --backend mlx --per-cell 1 --out ./artifacts/run-smoke
+chartscope score --data ./artifacts/data --run ./artifacts/run-smoke --out ./artifacts/report-smoke
+
+# Run each condition with the same checkpoint and evaluation questions.
+chartscope run --data ./artifacts/data --split eval --backend mlx --control image --out ./artifacts/run-image
+chartscope run --data ./artifacts/data --split eval --backend mlx --control question_only --out ./artifacts/run-question-only
+chartscope run --data ./artifacts/data --split eval --backend mlx --control wrong_image --out ./artifacts/run-wrong-image
+chartscope oracle --data ./artifacts/data --split eval --out ./artifacts/run-oracle
+
+chartscope score --data ./artifacts/data --run ./artifacts/run-image --out ./artifacts/report-image
+chartscope score --data ./artifacts/data --run ./artifacts/run-question-only --out ./artifacts/report-question-only
+chartscope score --data ./artifacts/data --run ./artifacts/run-wrong-image --out ./artifacts/report-wrong-image
+chartscope score --data ./artifacts/data --run ./artifacts/run-oracle --out ./artifacts/report-oracle
+```
+
+Question-only sends the exact questions without an image. Wrong-image pairs each question with another chart of the same family and visual style preset. The `oracle` command uses source answers as a scoring upper bound; it is explicitly not image-only inference or a model competitor.
+
+## What is generated
+
+The dataset has bar, line, and numeric-x scatter charts. Each chart receives four questions: numeric value lookup and maximum-position reading, plus trend direction and maximum-minus-minimum calculation. The calculation question does not identify the maximum/minimum positions. Scatter values have a generated positive or negative numeric association with noise, including non-monotonic points. Data is generated without ties; evaluation includes held-out visual style presets from the same renderer, answer-preserving appearance changes, and a clearly labeled ×2 axis-scale transformation. The evaluation split contains 360 charts and 1,440 questions across 20 independent source seeds per chart family.
+
+```text
+data/
+├── inputs/dev.jsonl       # only chart path, questions, and grouping metadata
+├── inputs/eval.jsonl
+├── gold/dev.jsonl         # answers and source data; never passed to the model
+├── gold/eval.jsonl
+├── images/                # deterministic PNG charts
+└── protocol.json
+```
+
+The development/evaluation split uses separate source-data seeds and template families. Every question and visual variant derived from a source chart stays in the same split. Numeric answers are correct within `max(0.05, 1% of |gold|)`; categorical answers require normalized exact match. Invalid responses and abstentions count as incorrect for all-question accuracy and are also reported separately.
+
+## Reports and reproducibility
+
+Each run stores raw responses, per-example inference errors and latency, model/runtime metadata, per-question prompt hashes, decoding settings, model revision, and model-file SHA-256 hashes. Reports include task, chart-family, style-preset, and transformation slices; response validity and coverage; numeric MAE; self-reported confidence Brier score on attempted answers; a stratified source-seed cluster-bootstrap interval; paired transformation consistency; and a stable-ID error gallery with correct and incorrect examples. The interval is conditional on the tested style presets and is a coarse estimate. Inspect independent cluster counts and per-preset results with it.
+
+To run the test suite:
+
+```bash
+python -m pip install -e '.[dev]'
+pytest
+```
+
+## Limitations
+
+- Synthetic plots allow exact labels and controlled perturbations, but they do not represent the full range of real chart design or data-reporting errors.
+- Model confidence is self-reported and should not be treated as calibrated uncertainty without further validation.
+- One model size, one quantization, and one local runtime are in scope. Results can change with the checkpoint, prompt, renderer, runtime, and hardware.
+- The primary evaluation measures the declared chart families and four question types, not broad visual intelligence.
+
+See [PLAN.md](PLAN.md) for the frozen protocol and acceptance criteria.
