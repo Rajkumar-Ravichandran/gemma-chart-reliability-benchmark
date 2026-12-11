@@ -1,0 +1,294 @@
+"""Strict response parsing, task scoring, controls, and uncertainty estimates."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl
+
+
+def _extract_object(text: str) -> dict[str, Any] | None:
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else None
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            value = json.loads(text[start : end + 1])
+            return value if isinstance(value, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+
+def _answer_map(raw: str) -> dict[str, dict[str, Any]] | None:
+    parsed = _extract_object(raw)
+    if parsed is None or not isinstance(parsed.get("answers"), list):
+        return None
+    answers: dict[str, dict[str, Any]] = {}
+    for item in parsed["answers"]:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            continue
+        if item["id"] in answers:
+            return None
+        answers[item["id"]] = item
+    return answers
+
+
+def _numeric(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else None
+    if isinstance(value, str):
+        normalized = value.strip().replace(",", "")
+        match = re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", normalized)
+        if match:
+            numeric = float(normalized)
+            return numeric if math.isfinite(numeric) else None
+    return None
+
+
+def _canonical(value: Any, answer_type: str) -> str | float | None:
+    if answer_type == "numeric":
+        return _numeric(value)
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.lower().strip().strip(" .,!?:;").split()) or None
+
+
+def _is_correct(prediction: Any, gold: dict[str, Any]) -> tuple[bool, float | None]:
+    expected = gold["answer"]
+    answer_type = gold["answer_type"]
+    actual = _canonical(prediction, answer_type)
+    target = _canonical(expected, answer_type)
+    if actual is None or target is None:
+        return False, None
+    if answer_type == "numeric":
+        error = abs(float(actual) - float(target))
+        tolerance = max(NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL * abs(float(target)))
+        return error <= tolerance, error
+    return actual == target, None
+
+
+def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dict[str, Any]], gold_by_id: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    output: list[dict[str, Any]] = []
+    record_by_id = {record["example_id"]: record for record in records}
+    for example_id in sorted(input_by_id):
+        source = input_by_id[example_id]
+        label = gold_by_id[example_id]
+        record = record_by_id.get(example_id, {"raw_response": "", "error": "missing run record", "latency_seconds": None, "control": "image"})
+        predictions = _answer_map(record.get("raw_response", ""))
+        for question in source["questions"]:
+            qid = question["id"]
+            gold = label["answers"][qid]
+            expected_ids = {item["id"] for item in source["questions"]}
+            if predictions is not None and set(predictions) != expected_ids:
+                predictions = None
+            answer_obj = predictions.get(qid) if predictions is not None else None
+            parsed_ok = (
+                answer_obj is not None
+                and isinstance(answer_obj.get("abstain"), bool)
+                and "confidence" in answer_obj
+                and "answer" in answer_obj
+            )
+            abstain = bool(answer_obj.get("abstain", False)) if parsed_ok else False
+            answer = answer_obj.get("answer") if parsed_ok else None
+            confidence = answer_obj.get("confidence") if parsed_ok else None
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(float(confidence)) or not 0 <= float(confidence) <= 1:
+                confidence = None
+            if abstain:
+                correct, error = False, None
+            else:
+                correct, error = _is_correct(answer, gold)
+                if answer is None:
+                    parsed_ok = False
+            output.append({
+                "example_id": example_id,
+                "question_id": qid,
+                "chart_family": source["chart_family"],
+                "source_seed": source["source_seed"],
+                "style_preset": source["style_preset"],
+                "pair_group_id": source["pair_group_id"],
+                "transformation": label["transformation"],
+                "scale_factor": label["scale_factor"],
+                "task_family": gold["task_family"],
+                "answer_type": gold["answer_type"],
+                "gold": gold["answer"],
+                "prediction": answer,
+                "parse_ok": parsed_ok,
+                "abstain": abstain,
+                "confidence": float(confidence) if confidence is not None else None,
+                "correct": correct,
+                "absolute_error": error,
+                "image": source["image"],
+                "question": question["text"],
+                "raw_response": record.get("raw_response", ""),
+                "prompt_sha256": record.get("prompt_sha256"),
+                "inference_error": record.get("error"),
+                "latency_seconds": record.get("latency_seconds"),
+                "control": record.get("control", "image"),
+            })
+    return output
+
+
+def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    n = len(rows)
+    parsed = [row for row in rows if row["parse_ok"]]
+    attempted = [row for row in parsed if not row["abstain"]]
+    numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
+    confidence_rows = [row for row in attempted if row["confidence"] is not None]
+    chart_records = {row["example_id"]: row for row in rows}
+    return {
+        "n": n,
+        "charts": len({row["example_id"] for row in rows}),
+        "source_seed_clusters": len({(row["chart_family"], row["source_seed"]) for row in rows}),
+        "style_presets": len({row["style_preset"] for row in rows}),
+        "parse_rate": len(parsed) / n if n else None,
+        "abstention_rate": sum(row["abstain"] for row in parsed) / len(parsed) if parsed else None,
+        "coverage": len(attempted) / n if n else None,
+        "accuracy_attempted": sum(row["correct"] for row in attempted) / len(attempted) if attempted else None,
+        "accuracy_all": sum(row["correct"] for row in rows) / n if n else None,
+        "numeric_mae": sum(row["absolute_error"] for row in numeric) / len(numeric) if numeric else None,
+        "numeric_n": len(numeric),
+        "confidence_brier_answered": sum((row["confidence"] - float(row["correct"])) ** 2 for row in confidence_rows) / len(confidence_rows) if confidence_rows else None,
+        "confidence_answered_n": len(confidence_rows),
+        "inference_errors": sum(bool(row["inference_error"]) for row in rows),
+        "mean_latency_seconds": (
+            sum(float(row["latency_seconds"]) for row in chart_records.values() if row["latency_seconds"] is not None)
+            / max(1, sum(row["latency_seconds"] is not None for row in chart_records.values()))
+            if rows else None
+        ),
+    }
+
+
+def _cluster_bootstrap(rows: list[dict[str, Any]], draws: int = 1000, seed: int = 20261210) -> dict[str, Any]:
+    """Stratified bootstrap by chart-family/source-seed; questions/styles stay clustered."""
+    by_family: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        by_family[row["chart_family"]][int(row["source_seed"])].append(row)
+    if not by_family or any(len(clusters) < 2 for clusters in by_family.values()):
+        return {"method": "stratified source-seed cluster bootstrap", "draws": draws, "accuracy_all_95_ci": None, "reason": "at least two source seeds per chart family are required"}
+    rng = random.Random(seed)
+    estimates: list[float] = []
+    for _ in range(draws):
+        sampled: list[dict[str, Any]] = []
+        for clusters in by_family.values():
+            keys = list(clusters)
+            for _ in keys:
+                sampled.extend(clusters[rng.choice(keys)])
+        estimates.append(sum(row["correct"] for row in sampled) / len(sampled))
+    estimates.sort()
+    low = estimates[int(0.025 * (draws - 1))]
+    high = estimates[int(0.975 * (draws - 1))]
+    return {
+        "method": "stratified source-seed cluster bootstrap; questions and visual pairs resampled together",
+        "draws": draws,
+        "accuracy_all_95_ci": [low, high],
+        "conditional_on_style_presets": sorted({row["style_preset"] for row in rows}),
+    }
+
+
+def _paired_consistency(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    by_pair: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        by_pair[(row["pair_group_id"], row["question_id"])].append(row)
+    preserve: list[bool] = []
+    scaled: list[bool] = []
+    for members in by_pair.values():
+        by_style = {row["style_preset"]: row for row in members}
+        reference = by_style.get("eval_reference")
+        if reference is None:
+            continue
+        for style, candidate in by_style.items():
+            if style == "eval_reference":
+                continue
+            if candidate["transformation"] == "answer_preserved":
+                a = _canonical(reference["prediction"], reference["answer_type"])
+                b = _canonical(candidate["prediction"], candidate["answer_type"])
+                if a is not None and b is not None and not reference["abstain"] and not candidate["abstain"]:
+                    if reference["answer_type"] == "numeric":
+                        tolerance = max(NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL * abs(float(reference["gold"])))
+                        preserve.append(abs(float(a) - float(b)) <= tolerance)
+                    else:
+                        preserve.append(a == b)
+            elif candidate["transformation"] == "answer_changed":
+                if reference["abstain"] or candidate["abstain"]:
+                    continue
+                if reference["answer_type"] == "numeric":
+                    a = _numeric(reference["prediction"])
+                    b = _numeric(candidate["prediction"])
+                    if a is not None and b is not None:
+                        scaled.append(abs(b - 2 * a) <= max(NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL * abs(2 * a)))
+                else:
+                    a = _canonical(reference["prediction"], "category")
+                    b = _canonical(candidate["prediction"], "category")
+                    if a is not None and b is not None:
+                        scaled.append(a == b)
+    return {
+        "answer_preserving_pair_consistency": sum(preserve) / len(preserve) if preserve else None,
+        "answer_preserving_pairs_n": len(preserve),
+        "scaled_axis_expected_relation_rate": sum(scaled) / len(scaled) if scaled else None,
+        "scaled_axis_pairs_n": len(scaled),
+    }
+
+
+def _canonical(value: Any, answer_type: str) -> str | float | None:
+    return _canonical_inner(value, answer_type)
+
+
+def _canonical_inner(value: Any, answer_type: str) -> str | float | None:
+    if answer_type == "numeric":
+        return _numeric(value)
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.lower().strip().strip(" .,!?:;").split()) or None
+
+
+def score_run(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
+    root, run = Path(dataset_dir), Path(run_dir)
+    metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    split = metadata["split"]
+    all_inputs = read_jsonl(root / "inputs" / f"{split}.jsonl")
+    all_gold = read_jsonl(root / "gold" / f"{split}.jsonl")
+    predictions = read_jsonl(run / "predictions.jsonl")
+    all_input_by_id = {row["example_id"]: row for row in all_inputs}
+    all_gold_by_id = {row["example_id"]: row for row in all_gold}
+    if set(all_input_by_id) != set(all_gold_by_id):
+        raise ValueError("Input and gold example IDs do not match")
+    expected_ids = set(metadata.get("evaluated_example_ids", all_input_by_id))
+    if not expected_ids or not expected_ids.issubset(all_input_by_id):
+        raise ValueError("Run metadata contains invalid evaluated example IDs")
+    prediction_ids = [row.get("example_id") for row in predictions]
+    if len(prediction_ids) != len(set(prediction_ids)) or set(prediction_ids) != expected_ids:
+        raise ValueError("Run records must contain exactly one response for every declared evaluation example")
+    input_by_id = {example_id: all_input_by_id[example_id] for example_id in expected_ids}
+    gold_by_id = {example_id: all_gold_by_id[example_id] for example_id in expected_ids}
+    rows = _parse_predictions(predictions, input_by_id, gold_by_id)
+    groupings = {
+        "task_family": "task_family",
+        "chart_family": "chart_family",
+        "style_preset": "style_preset",
+        "transformation": "transformation",
+        "control": "control",
+    }
+    slices: dict[str, dict[str, Any]] = {}
+    for group_name, field in groupings.items():
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in rows:
+            groups[str(row[field])].append(row)
+        slices[group_name] = {name: _summary(group) for name, group in sorted(groups.items())}
+    summary = _summary(rows)
+    summary["accuracy_all_cluster_bootstrap"] = _cluster_bootstrap(rows)
+    summary["paired_consistency"] = _paired_consistency(rows)
+    result = {"run": metadata, "dataset_dir": str(root.resolve()), "overall": summary, "slices": slices, "rows": rows}
+    return result
+
