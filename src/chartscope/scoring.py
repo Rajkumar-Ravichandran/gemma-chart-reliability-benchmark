@@ -105,6 +105,7 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
             confidence = answer_obj.get("confidence") if parsed_ok else None
             if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(float(confidence)) or not 0 <= float(confidence) <= 1:
                 confidence = None
+                parsed_ok = False
             if abstain:
                 correct, error = False, None
             else:

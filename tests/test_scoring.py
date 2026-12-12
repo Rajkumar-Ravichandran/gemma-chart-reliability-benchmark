@@ -69,6 +69,34 @@ def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_pat
     assert all(not row["parse_ok"] for row in own)
 
 
+def test_scoring_treats_out_of_range_confidence_as_invalid(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "invalid-confidence"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    first = read_jsonl(dataset_dir / "inputs/eval.jsonl")[0]
+    response = {
+        "answers": [
+            {
+                "id": question["id"],
+                "answer": "x",
+                "abstain": False,
+                "confidence": 1.01 if index == 0 else 0.5,
+            }
+            for index, question in enumerate(first["questions"])
+        ]
+    }
+    records = jsonl(run_dir / "predictions.jsonl")
+    records[0]["raw_response"] = json.dumps(response)
+    (run_dir / "predictions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+
+    result = score_run(dataset_dir, run_dir)
+    own = [row for row in result["rows"] if row["example_id"] == first["example_id"]]
+    invalid = next(row for row in own if row["question_id"] == first["questions"][0]["id"])
+    assert not invalid["parse_ok"]
+    assert invalid["confidence"] is None
+    assert result["overall"]["parse_rate"] == (len(result["rows"]) - 1) / len(result["rows"])
+    assert result["overall"]["coverage"] == (len(own) - 1) / len(result["rows"])
+
+
 def jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
