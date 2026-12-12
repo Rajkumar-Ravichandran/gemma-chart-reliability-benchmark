@@ -46,7 +46,10 @@ def _numeric(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        numeric = float(value)
+        try:
+            numeric = float(value)
+        except OverflowError:
+            return None
         return numeric if math.isfinite(numeric) else None
     if isinstance(value, str):
         normalized = value.strip().replace(",", "")
@@ -103,14 +106,31 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
             abstain = bool(answer_obj.get("abstain", False)) if parsed_ok else False
             answer = answer_obj.get("answer") if parsed_ok else None
             confidence = answer_obj.get("confidence") if parsed_ok else None
-            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(float(confidence)) or not 0 <= float(confidence) <= 1:
+            try:
+                confidence_value = (
+                    float(confidence)
+                    if not isinstance(confidence, bool) and isinstance(confidence, (int, float))
+                    else None
+                )
+            except OverflowError:
+                confidence_value = None
+            if (
+                confidence_value is None
+                or not math.isfinite(confidence_value)
+                or not 0 <= confidence_value <= 1
+            ):
                 confidence = None
+                parsed_ok = False
+            else:
+                confidence = confidence_value
             if abstain:
                 correct, error = False, None
             else:
                 correct, error = _is_correct(answer, gold)
                 if answer is None:
                     parsed_ok = False
+            if not parsed_ok:
+                correct = False
             output.append({
                 "example_id": example_id,
                 "question_id": qid,

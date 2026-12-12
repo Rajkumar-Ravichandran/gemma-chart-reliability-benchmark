@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
 from chartscope.scoring import _answer_map, _is_correct, score_run
@@ -11,6 +13,10 @@ def test_numeric_tolerance_and_categorical_exactness() -> None:
     assert not _is_correct(10.2, {"answer": 10.0, "answer_type": "numeric"})[0]
     assert _is_correct("Increasing.", {"answer": "increasing", "answer_type": "category"})[0]
     assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
+
+
+def test_unrepresentably_large_integer_answer_is_incorrect_without_crashing() -> None:
+    assert _is_correct(10**400, {"answer": 10.0, "answer_type": "numeric"}) == (False, None)
 
 
 def test_invalid_and_partial_json_are_detected() -> None:
@@ -67,6 +73,43 @@ def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_pat
     result = score_run(dataset_dir, run_dir)
     own = [row for row in result["rows"] if row["example_id"] == first["example_id"]]
     assert all(not row["parse_ok"] for row in own)
+
+
+@pytest.mark.parametrize("invalid_confidence", [1.01, -0.01, 10**400])
+def test_scoring_treats_invalid_confidence_as_invalid(
+    dataset_dir: Path, tmp_path: Path, invalid_confidence: float | int
+) -> None:
+    run_dir = tmp_path / "invalid-confidence"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    first = read_jsonl(dataset_dir / "inputs/eval.jsonl")[0]
+    first_gold = next(
+        row for row in read_jsonl(dataset_dir / "gold/eval.jsonl")
+        if row["example_id"] == first["example_id"]
+    )
+    response = {
+        "answers": [
+            {
+                "id": question["id"],
+                "answer": first_gold["answers"][question["id"]]["answer"] if index == 0 else "x",
+                "abstain": False,
+                "confidence": invalid_confidence if index == 0 else 0.5,
+            }
+            for index, question in enumerate(first["questions"])
+        ]
+    }
+    records = jsonl(run_dir / "predictions.jsonl")
+    records[0]["raw_response"] = json.dumps(response)
+    (run_dir / "predictions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+
+    result = score_run(dataset_dir, run_dir)
+    own = [row for row in result["rows"] if row["example_id"] == first["example_id"]]
+    invalid = next(row for row in own if row["question_id"] == first["questions"][0]["id"])
+    assert not invalid["parse_ok"]
+    assert invalid["confidence"] is None
+    assert invalid["correct"] is False
+    assert result["overall"]["parse_rate"] == (len(result["rows"]) - 1) / len(result["rows"])
+    assert result["overall"]["coverage"] == (len(own) - 1) / len(result["rows"])
+    assert result["overall"]["accuracy_all"] == 0.0
 
 
 def jsonl(path: Path) -> list[dict]:
