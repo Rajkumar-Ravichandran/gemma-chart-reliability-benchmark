@@ -170,6 +170,11 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
     confidence_rows = [row for row in attempted if row["confidence"] is not None]
     chart_records = {row["example_id"]: row for row in rows}
+    latencies = [
+        float(row["latency_seconds"])
+        for row in chart_records.values()
+        if row["latency_seconds"] is not None
+    ]
     return {
         "n": n,
         "charts": len({row["example_id"] for row in rows}),
@@ -185,11 +190,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "confidence_brier_answered": sum((row["confidence"] - float(row["correct"])) ** 2 for row in confidence_rows) / len(confidence_rows) if confidence_rows else None,
         "confidence_answered_n": len(confidence_rows),
         "inference_errors": sum(bool(row["inference_error"]) for row in rows),
-        "mean_latency_seconds": (
-            sum(float(row["latency_seconds"]) for row in chart_records.values() if row["latency_seconds"] is not None)
-            / max(1, sum(row["latency_seconds"] is not None for row in chart_records.values()))
-            if rows else None
-        ),
+        "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
     }
 
 
