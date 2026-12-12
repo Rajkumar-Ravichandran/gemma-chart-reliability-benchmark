@@ -52,10 +52,13 @@ def _numeric(value: Any) -> float | None:
             return None
         return numeric if math.isfinite(numeric) else None
     if isinstance(value, str):
-        normalized = value.strip().replace(",", "")
-        match = re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", normalized)
+        normalized = value.strip()
+        match = re.fullmatch(
+            r"[-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?",
+            normalized,
+        )
         if match:
-            numeric = float(normalized)
+            numeric = float(normalized.replace(",", ""))
             return numeric if math.isfinite(numeric) else None
     return None
 
