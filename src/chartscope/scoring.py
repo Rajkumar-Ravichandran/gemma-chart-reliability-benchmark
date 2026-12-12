@@ -230,10 +230,10 @@ def _paired_consistency(rows: list[dict[str, Any]]) -> dict[str, Any]:
     for members in by_pair.values():
         by_style = {row["style_preset"]: row for row in members}
         reference = by_style.get("eval_reference")
-        if reference is None:
+        if reference is None or not reference["parse_ok"]:
             continue
         for style, candidate in by_style.items():
-            if style == "eval_reference":
+            if style == "eval_reference" or not candidate["parse_ok"]:
                 continue
             if candidate["transformation"] == "answer_preserved":
                 a = _canonical(reference["prediction"], reference["answer_type"])

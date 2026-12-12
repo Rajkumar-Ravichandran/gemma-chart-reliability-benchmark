@@ -145,6 +145,30 @@ def test_scoring_treats_invalid_confidence_as_invalid(
     assert result["overall"]["accuracy_all"] == 0.0
 
 
+def test_paired_consistency_excludes_invalid_responses(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "invalid-pair"
+    run_oracle(dataset_dir, run_dir)
+    baseline = score_run(dataset_dir, run_dir)
+    records = jsonl(run_dir / "predictions.jsonl")
+    reference = next(row for row in records if row["example_id"] == "eval-bar-0100-eval_reference")
+    response = json.loads(reference["raw_response"])
+    trend = next(answer for answer in response["answers"] if answer["id"] == "identify_trend")
+    trend["confidence"] = 1.5
+    reference["raw_response"] = json.dumps(response)
+    (run_dir / "predictions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+
+    result = score_run(dataset_dir, run_dir)
+
+    invalid = next(
+        row for row in result["rows"]
+        if row["example_id"] == reference["example_id"] and row["question_id"] == "identify_trend"
+    )
+    assert not invalid["parse_ok"]
+    assert result["overall"]["paired_consistency"]["answer_preserving_pairs_n"] == (
+        baseline["overall"]["paired_consistency"]["answer_preserving_pairs_n"] - 4
+    )
+
+
 def jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
