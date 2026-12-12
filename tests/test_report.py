@@ -13,7 +13,12 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "not evidence about Gemma 4" in report
     assert "cluster-bootstrap" in report
     assert (report_path.parent / "gallery").is_dir()
-    assert "![Chart example](gallery/" in report
+    gallery_alts = [
+        line.split("](", 1)[0][2:] for line in report.splitlines() if line.startswith("![")
+    ]
+    assert gallery_alts
+    assert all(" chart for " in alt and " task (" in alt for alt in gallery_alts)
+    assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
 
