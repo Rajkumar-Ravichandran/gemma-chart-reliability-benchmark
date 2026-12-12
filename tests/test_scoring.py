@@ -12,6 +12,10 @@ from chartscope.scoring import _answer_map, _is_correct, score_run
 def test_numeric_tolerance_and_categorical_exactness() -> None:
     assert _is_correct(10.08, {"answer": 10.0, "answer_type": "numeric"})[0]
     assert not _is_correct(10.2, {"answer": 10.0, "answer_type": "numeric"})[0]
+    assert _is_correct("1,234.5", {"answer": 1234.5, "answer_type": "numeric"})[0]
+    assert _is_correct("12,345", {"answer": 12345, "answer_type": "numeric"})[0]
+    assert _is_correct("1,2", {"answer": 12, "answer_type": "numeric"}) == (False, None)
+    assert _is_correct("12,34", {"answer": 1234, "answer_type": "numeric"}) == (False, None)
     assert _is_correct("Increasing.", {"answer": "increasing", "answer_type": "category"})[0]
     assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
 
