@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,19 @@ def test_source_data_oracle_is_explicit_upper_bound(dataset_dir: Path, tmp_path:
     assert "not comparable" in metadata["warning"]
     scored = score_run(dataset_dir, run_dir)
     assert scored["overall"]["accuracy_all"] == 1.0
+
+
+def test_scoring_rejects_input_gold_grouping_mismatch(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    copied = tmp_path / "corrupt-data"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    gold_rows = jsonl(gold_path)
+    gold_rows[0]["style_preset"] = "eval_mono"
+    gold_path.write_text("".join(json.dumps(row) + "\n" for row in gold_rows))
+    with pytest.raises(ValueError, match="Input/gold grouping metadata differs"):
+        score_run(copied, run_dir)
 
 
 def test_balanced_per_cell_smoke_can_be_scored(dataset_dir: Path, tmp_path: Path) -> None:
