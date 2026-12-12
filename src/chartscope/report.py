@@ -104,10 +104,14 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 source_image = Path(scored["dataset_dir"]) / row["image"]
                 shutil.copyfile(source_image, gallery_image)
                 rel_image = f"gallery/{row['example_id']}.png"
+                alt_text = (
+                    f"{family.capitalize()} chart for {task.replace('_', ' ')} task "
+                    f"({row['example_id']})."
+                )
                 lines.extend([
                     f"### {task} / {family} / `{row['example_id']}` / `{row['question_id']}`",
                     "",
-                    f"![Chart example]({rel_image})",
+                    f"![{alt_text}]({rel_image})",
                     "",
                     f"- Question: {row['question']}",
                     f"- Expected: `{row['gold']}`; predicted: `{row['prediction']}`; correct: `{row['correct']}`; confidence: `{row['confidence']}`.",
