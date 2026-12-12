@@ -46,7 +46,10 @@ def _numeric(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        numeric = float(value)
+        try:
+            numeric = float(value)
+        except OverflowError:
+            return None
         return numeric if math.isfinite(numeric) else None
     if isinstance(value, str):
         normalized = value.strip().replace(",", "")

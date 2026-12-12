@@ -15,6 +15,10 @@ def test_numeric_tolerance_and_categorical_exactness() -> None:
     assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
 
 
+def test_unrepresentably_large_integer_answer_is_incorrect_without_crashing() -> None:
+    assert _is_correct(10**400, {"answer": 10.0, "answer_type": "numeric"}) == (False, None)
+
+
 def test_invalid_and_partial_json_are_detected() -> None:
     assert _answer_map("not json") is None
     parsed = _answer_map('prefix {"answers":[{"id":"x","answer":1}]} suffix')
