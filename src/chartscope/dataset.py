@@ -190,8 +190,18 @@ def validate_split_isolation(root: str | Path) -> None:
     for split in ("dev", "eval"):
         inputs = read_jsonl(base / "inputs" / f"{split}.jsonl")
         gold = read_jsonl(base / "gold" / f"{split}.jsonl")
-        if {row["example_id"] for row in inputs} != {row["example_id"] for row in gold}:
+        input_ids = [row["example_id"] for row in inputs]
+        gold_ids = [row["example_id"] for row in gold]
+        if len(input_ids) != len(set(input_ids)) or len(gold_ids) != len(set(gold_ids)):
+            raise ValueError(f"Duplicate example IDs in {split} inputs or gold")
+        if set(input_ids) != set(gold_ids):
             raise ValueError(f"Input/gold example IDs differ for {split}")
+        gold_by_id = {row["example_id"]: row for row in gold}
+        shared_fields = ("source_seed", "style_preset", "pair_group_id")
+        for input_row in inputs:
+            gold_row = gold_by_id[input_row["example_id"]]
+            if any(input_row[field] != gold_row[field] for field in shared_fields):
+                raise ValueError(f"Input/gold grouping metadata differs for {input_row['example_id']}")
         if any("answers" in row or "source_data" in row or "chart_spec" in row or "transformation" in row or "scale_factor" in row for row in inputs):
             raise ValueError(f"Gold/source fields leaked into {split} model inputs")
 

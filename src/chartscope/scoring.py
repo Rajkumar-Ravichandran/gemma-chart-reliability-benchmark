@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl
+from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl, validate_split_isolation
 
 
 def _extract_object(text: str) -> dict[str, Any] | None:
@@ -275,6 +275,7 @@ def _canonical_inner(value: Any, answer_type: str) -> str | float | None:
 
 def score_run(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
     root, run = Path(dataset_dir), Path(run_dir)
+    validate_split_isolation(root)
     metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
     split = metadata["split"]
     all_inputs = read_jsonl(root / "inputs" / f"{split}.jsonl")

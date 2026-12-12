@@ -80,3 +80,25 @@ def test_split_checker_rejects_a_shared_seed(tmp_path: Path, dataset_dir: Path) 
     with pytest.raises(ValueError, match="Source seeds cross splits"):
         validate_split_isolation(copied)
 
+
+def test_split_checker_rejects_mismatched_input_gold_grouping(tmp_path: Path, dataset_dir: Path) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    rows = read_jsonl(gold_path)
+    rows[0]["style_preset"] = "eval_mono"
+    gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Input/gold grouping metadata differs"):
+        validate_split_isolation(copied)
+
+
+def test_split_checker_rejects_duplicate_example_ids(tmp_path: Path, dataset_dir: Path) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    input_path = copied / "inputs/eval.jsonl"
+    rows = read_jsonl(input_path)
+    rows.append(rows[0])
+    input_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Duplicate example IDs"):
+        validate_split_isolation(copied)
+
