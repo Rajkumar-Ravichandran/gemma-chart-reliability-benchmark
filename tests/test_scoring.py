@@ -58,6 +58,21 @@ def test_source_data_oracle_is_explicit_upper_bound(dataset_dir: Path, tmp_path:
     assert scored["overall"]["accuracy_all"] == 1.0
 
 
+def test_scoring_reports_missing_latency_as_unavailable(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "missing-latency"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    records = jsonl(run_dir / "predictions.jsonl")
+    for record in records:
+        record.pop("latency_seconds")
+    (run_dir / "predictions.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in records)
+    )
+
+    scored = score_run(dataset_dir, run_dir)
+
+    assert scored["overall"]["mean_latency_seconds"] is None
+
+
 def test_scoring_rejects_input_gold_grouping_mismatch(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "run"
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
