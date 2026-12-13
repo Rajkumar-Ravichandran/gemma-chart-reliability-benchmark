@@ -43,3 +43,19 @@ def test_chart_alt_text_falls_back_for_invalid_chart_values() -> None:
     assert _chart_alt_text(row, {"labels": ["A"], "values": [float("nan")]}) == fallback
     assert _chart_alt_text(row, {"labels": ["A", "B"], "values": [1]}) == fallback
 
+
+def test_report_keeps_multiline_model_output_inside_prediction_field(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    for row in scored["rows"]:
+        row["prediction"] = "unexpected`\n\n## Injected section"
+
+    report = write_report(scored, tmp_path / "report").read_text()
+
+    assert not any(
+        line.startswith("## Injected section") for line in report.splitlines()
+    )
+
