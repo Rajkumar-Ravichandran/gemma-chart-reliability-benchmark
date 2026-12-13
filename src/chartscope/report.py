@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,15 @@ def _fmt(value: Any, digits: int = 3) -> str:
     if isinstance(value, float):
         return f"{value:.{digits}f}"
     return str(value)
+
+
+def _inline_code(value: Any) -> str:
+    """Render untrusted text in a code span without letting it close the span."""
+    text = re.sub(r"[\r\n\t]+", " ", str(value))
+    fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
+    if text.startswith(" ") or text.endswith(" "):
+        text = f" {text} "
+    return f"{fence}{text}{fence}"
 
 
 def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> str:
@@ -66,12 +76,12 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines = [
         "# ChartScope evaluation report",
         "",
-        f"- Backend: `{scored['run']['backend']}`",
-        f"- Control: `{scored['run']['control']}`",
-        f"- Split: `{scored['run']['split']}`",
+        f"- Backend: {_inline_code(scored['run']['backend'])}",
+        f"- Control: {_inline_code(scored['run']['control'])}",
+        f"- Split: {_inline_code(scored['run']['split'])}",
         f"- Examples: {overall['charts']} charts / {overall['n']} chart-question answers",
-        f"- Model: `{scored['run'].get('model_id') or 'none (fixture backend)'}`",
-        f"- Model revision: `{scored['run'].get('model_revision') or 'not applicable'}`",
+        f"- Model: {_inline_code(scored['run'].get('model_id') or 'none (fixture backend)')}",
+        f"- Model revision: {_inline_code(scored['run'].get('model_revision') or 'not applicable')}",
         "",
         *(
             ["> The source-data oracle reads gold answers and is an upper bound only; it is not model evidence or comparable to image-only inference.", ""]
@@ -141,12 +151,12 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 alt_text = _chart_alt_text(row, chart_spec)
                 alt_text = alt_text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
                 lines.extend([
-                    f"### {task} / {family} / `{row['example_id']}` / `{row['question_id']}`",
+                    f"### {task} / {family} / {_inline_code(row['example_id'])} / {_inline_code(row['question_id'])}",
                     "",
                     f"![{alt_text}]({rel_image})",
                     "",
                     f"- Question: {row['question']}",
-                    f"- Expected: `{row['gold']}`; predicted: `{row['prediction']}`; correct: `{row['correct']}`; confidence: `{row['confidence']}`.",
+                    f"- Expected: {_inline_code(row['gold'])}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
                     "",
                 ])
     lines.extend([
