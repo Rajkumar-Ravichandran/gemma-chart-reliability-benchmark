@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from chartscope.inference import run_inference
-from chartscope.report import write_report
+from chartscope.report import _chart_alt_text, write_report
 from chartscope.scoring import score_run
 
 
@@ -18,7 +18,28 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     ]
     assert gallery_alts
     assert all(" chart for " in alt and " task (" in alt for alt in gallery_alts)
+    assert all("Plotted values:" in alt for alt in gallery_alts)
     assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
+
+
+def test_chart_alt_text_reports_scaled_values() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},
+        {"labels": ["A", "B"], "values": [12, 7.25], "scale_factor": 2},
+    )
+
+    assert alt == (
+        "Bar chart for visual reading task (chart-1). "
+        "Plotted values: A: 24, B: 14.5."
+    )
+
+
+def test_chart_alt_text_falls_back_for_invalid_chart_values() -> None:
+    row = {"chart_family": "line", "task_family": "reasoning", "example_id": "chart-2"}
+    fallback = "Line chart for reasoning task (chart-2)."
+
+    assert _chart_alt_text(row, {"labels": ["A"], "values": [float("nan")]}) == fallback
+    assert _chart_alt_text(row, {"labels": ["A", "B"], "values": [1]}) == fallback
 

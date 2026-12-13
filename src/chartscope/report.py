@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import Any
+
+from .dataset import read_jsonl
 
 
 def _fmt(value: Any, digits: int = 3) -> str:
@@ -14,6 +17,34 @@ def _fmt(value: Any, digits: int = 3) -> str:
     if isinstance(value, float):
         return f"{value:.{digits}f}"
     return str(value)
+
+
+def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> str:
+    family = str(row.get("chart_family", "unknown")).replace("_", " ")
+    task = str(row.get("task_family", "unknown")).replace("_", " ")
+    description = f"{family.capitalize()} chart for {task} task ({row.get('example_id', 'unknown')})."
+    if not isinstance(chart_spec, dict):
+        return description
+
+    labels = chart_spec.get("labels")
+    values = chart_spec.get("values")
+    if not isinstance(labels, list) or not isinstance(values, list) or len(labels) != len(values):
+        return description
+
+    try:
+        scale = float(chart_spec.get("scale_factor", 1.0))
+        if not math.isfinite(scale):
+            return description
+        points = []
+        for label, value in zip(labels, values):
+            plotted = float(value) * scale
+            if not math.isfinite(plotted):
+                return description
+            formatted = str(int(plotted)) if plotted.is_integer() else format(plotted, ".12g")
+            points.append(f"{label}: {formatted}")
+    except (TypeError, ValueError, OverflowError):
+        return description
+    return f"{description} Plotted values: {', '.join(points)}."
 
 
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
@@ -27,6 +58,8 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
 
     overall = scored["overall"]
+    gold_path = Path(scored["dataset_dir"]) / "gold" / f"{scored['run']['split']}.jsonl"
+    gold_by_id = {item["example_id"]: item for item in read_jsonl(gold_path)}
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
@@ -104,10 +137,9 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 source_image = Path(scored["dataset_dir"]) / row["image"]
                 shutil.copyfile(source_image, gallery_image)
                 rel_image = f"gallery/{row['example_id']}.png"
-                alt_text = (
-                    f"{family.capitalize()} chart for {task.replace('_', ' ')} task "
-                    f"({row['example_id']})."
-                )
+                chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
+                alt_text = _chart_alt_text(row, chart_spec)
+                alt_text = alt_text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
                 lines.extend([
                     f"### {task} / {family} / `{row['example_id']}` / `{row['question_id']}`",
                     "",
