@@ -71,6 +71,14 @@ def _canonical(value: Any, answer_type: str) -> str | float | None:
     return " ".join(value.lower().strip().strip(" .,!?:;").split()) or None
 
 
+def _direction_alias(value: Any) -> str | None:
+    """Map common scatter-polarity wording for a secondary sensitivity metric."""
+    normalized = _canonical(value, "category")
+    if not isinstance(normalized, str):
+        return None
+    return {"positive": "increasing", "negative": "decreasing"}.get(normalized, normalized)
+
+
 def _is_correct(prediction: Any, gold: dict[str, Any]) -> tuple[bool, float | None]:
     expected = gold["answer"]
     answer_type = gold["answer_type"]
@@ -134,6 +142,13 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                     parsed_ok = False
             if not parsed_ok:
                 correct = False
+            scatter_direction_alias_correct = None
+            if source["chart_family"] == "scatter" and qid == "identify_trend":
+                predicted_direction = _direction_alias(answer) if parsed_ok and not abstain else None
+                expected_direction = _direction_alias(gold["answer"])
+                scatter_direction_alias_correct = (
+                    predicted_direction is not None and predicted_direction == expected_direction
+                )
             output.append({
                 "example_id": example_id,
                 "question_id": qid,
@@ -151,6 +166,7 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 "abstain": abstain,
                 "confidence": float(confidence) if confidence is not None else None,
                 "correct": correct,
+                "scatter_direction_alias_correct": scatter_direction_alias_correct,
                 "absolute_error": error,
                 "image": source["image"],
                 "question": question["text"],
@@ -169,6 +185,9 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     attempted = [row for row in parsed if not row["abstain"]]
     numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
     confidence_rows = [row for row in attempted if row["confidence"] is not None]
+    scatter_direction_rows = [
+        row for row in rows if row.get("scatter_direction_alias_correct") is not None
+    ]
     chart_records = {row["example_id"]: row for row in rows}
     latencies = [
         float(row["latency_seconds"])
@@ -184,6 +203,21 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "abstention_rate": sum(row["abstain"] for row in parsed) / len(parsed) if parsed else None,
         "coverage": len(attempted) / n if n else None,
         "accuracy_attempted": sum(row["correct"] for row in attempted) / len(attempted) if attempted else None,
+        "scatter_direction_sensitivity": {
+            "n": len(scatter_direction_rows),
+            "strict_accuracy": (
+                sum(row["correct"] for row in scatter_direction_rows) / len(scatter_direction_rows)
+                if scatter_direction_rows else None
+            ),
+            "alias_aware_accuracy": (
+                sum(row["scatter_direction_alias_correct"] for row in scatter_direction_rows) / len(scatter_direction_rows)
+                if scatter_direction_rows else None
+            ),
+            "synonym_rescues": sum(
+                not row["correct"] and row["scatter_direction_alias_correct"]
+                for row in scatter_direction_rows
+            ),
+        },
         "accuracy_all": sum(row["correct"] for row in rows) / n if n else None,
         "numeric_mae": sum(row["absolute_error"] for row in numeric) / len(numeric) if numeric else None,
         "numeric_n": len(numeric),

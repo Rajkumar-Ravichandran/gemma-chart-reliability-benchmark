@@ -1,5 +1,13 @@
 # Gemma 4 results
 
+## Python 3.15 and MLX-VLM 0.8.4 compatibility smoke
+
+On 2026-12-14, ChartScope generated and scored an 18-chart / 72-answer smoke run with Python 3.15.3, MLX-VLM 0.8.4, and the same immutable Gemma 4 checkpoint listed below. This confirms that the updated local inference stack runs on the project environment. It is not a replacement benchmark and is too small to estimate model performance.
+
+Strict all-answer accuracy was 40.3% (29/72). The run had 100% valid responses and coverage. A secondary scatter-direction sensitivity measure scored all six `positive`/`negative` answers as equivalent to `increasing`/`decreasing`. This view does not change strict accuracy. The smoke report, metrics, examples, and chart gallery are in [the reproducible artifact](docs/evaluations/python315-mlx084-smoke/report.md).
+
+The full evaluation below was run with MLX-VLM 0.7.10. Keep its environment and results as the historical benchmark record. The smoke run has only three source seed clusters, so its confidence interval is not estimable.
+
 ## Primary evaluation
 
 ChartScope evaluated `mlx-community/gemma-4-e4b-it-4bit` at immutable Hugging Face revision `475b9088d29754a3379866cf5aeb6b41acd313c2` using MLX-VLM 0.7.10 on an Apple Silicon MacBook Pro (M1 Pro, 16 GB). The run used image-only inputs, greedy decoding, and the frozen ChartScope v1 protocol.

@@ -6,7 +6,7 @@ import pytest
 
 from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
-from chartscope.scoring import _answer_map, _is_correct, score_run
+from chartscope.scoring import _answer_map, _direction_alias, _is_correct, _summary, score_run
 
 
 def test_numeric_tolerance_and_categorical_exactness() -> None:
@@ -18,6 +18,31 @@ def test_numeric_tolerance_and_categorical_exactness() -> None:
     assert _is_correct("12,34", {"answer": 1234, "answer_type": "numeric"}) == (False, None)
     assert _is_correct("Increasing.", {"answer": "increasing", "answer_type": "category"})[0]
     assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
+
+
+def test_scatter_direction_alias_is_secondary_and_does_not_change_strict_score() -> None:
+    gold = {"answer": "decreasing", "answer_type": "category"}
+    assert _direction_alias("negative") == _direction_alias(gold["answer"])
+    assert _direction_alias("positive") == "increasing"
+    assert _direction_alias(None) is None
+    assert not _is_correct("negative", gold)[0]
+
+
+def test_scatter_direction_sensitivity_reports_secondary_rescues() -> None:
+    summary = _summary([
+        {"example_id": "a", "question_id": "identify_trend", "chart_family": "scatter",
+         "source_seed": 1, "style_preset": "plain", "parse_ok": True, "abstain": False,
+         "answer_type": "category", "correct": False, "scatter_direction_alias_correct": True,
+         "absolute_error": None, "confidence": 1.0, "latency_seconds": None, "inference_error": None},
+        {"example_id": "b", "question_id": "identify_trend", "chart_family": "scatter",
+         "source_seed": 2, "style_preset": "plain", "parse_ok": False, "abstain": False,
+         "answer_type": "category", "correct": False, "scatter_direction_alias_correct": False,
+         "absolute_error": None, "confidence": None, "latency_seconds": None, "inference_error": None},
+    ])
+    assert summary["accuracy_all"] == 0.0
+    assert summary["scatter_direction_sensitivity"] == {
+        "n": 2, "strict_accuracy": 0.0, "alias_aware_accuracy": 0.5, "synonym_rescues": 1,
+    }
 
 
 def test_unrepresentably_large_integer_answer_is_incorrect_without_crashing() -> None:
