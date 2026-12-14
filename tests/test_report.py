@@ -18,13 +18,25 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     ]
     assert gallery_alts
     assert all(" chart for " in alt and " task (" in alt for alt in gallery_alts)
-    assert all("Plotted values:" in alt for alt in gallery_alts)
+    assert all("Plotted values (" in alt for alt in gallery_alts)
     assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
 
 
-def test_chart_alt_text_reports_scaled_values() -> None:
+def test_chart_alt_text_reports_default_scale_and_units() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},
+        {"labels": ["A", "B"], "values": [12, 7.25]},
+    )
+
+    assert alt == (
+        "Bar chart for visual reading task (chart-1). "
+        "Plotted values (units): A: 12, B: 7.25."
+    )
+
+
+def test_chart_alt_text_reports_scaled_values_and_units() -> None:
     alt = _chart_alt_text(
         {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},
         {"labels": ["A", "B"], "values": [12, 7.25], "scale_factor": 2},
@@ -32,7 +44,7 @@ def test_chart_alt_text_reports_scaled_values() -> None:
 
     assert alt == (
         "Bar chart for visual reading task (chart-1). "
-        "Plotted values: A: 24, B: 14.5."
+        "Plotted values (units ×2): A: 24, B: 14.5."
     )
 
 

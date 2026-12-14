@@ -54,7 +54,8 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
             points.append(f"{label}: {formatted}")
     except (TypeError, ValueError, OverflowError):
         return description
-    return f"{description} Plotted values: {', '.join(points)}."
+    unit_label = "units ×2" if scale != 1 else "units"
+    return f"{description} Plotted values ({unit_label}): {', '.join(points)}."
 
 
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
