@@ -8,7 +8,7 @@ Build a reproducible, local benchmark for how reliably Gemma 4 reads and reasons
 
 - Model: `mlx-community/gemma-4-e4b-it-4bit`
 - Model revision: `475b9088d29754a3379866cf5aeb6b41acd313c2`
-- Runtime: MLX-VLM 0.7.10 on Apple Silicon; pin the top-level runtime in the optional model extra and record resolved MLX, Transformers, and Hugging Face Hub versions.
+- Runtime: MLX-VLM 0.8.4 on Apple Silicon; pin the top-level runtime in the optional model extra and record resolved MLX, Transformers, and Hugging Face Hub versions. The full benchmark results retain their original runtime record; a smoke run validates the current dependency pin.
 - Record the model ID and revision, model file hashes when available, runtime/library versions, prompt version, decoding parameters, image dimensions, device, elapsed time, and any inference errors with every run.
 - Model inference is optional and downloads weights on first use. Dataset generation, scoring, report generation, and tests require no credentials, network, or model weights.
 

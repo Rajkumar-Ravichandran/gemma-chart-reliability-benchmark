@@ -14,7 +14,7 @@ This repository contains a controlled synthetic benchmark, not evidence about pe
 
 ## Quick start: offline pipeline
 
-Python 3.11 or newer is required. The offline fixture does not download any model or dataset.
+Python 3.13 or newer is required. The project is validated with Python 3.15.3. The offline fixture does not download any model or dataset.
 
 ```bash
 python3 -m venv .venv
@@ -27,9 +27,11 @@ Open `./artifacts/offline-demo/report-fixture/report.md`. The fixture backend ab
 
 ## Run Gemma 4 locally
 
-The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/gemma-4-e4b-it-4bit`](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), pinned to revision `475b9088d29754a3379866cf5aeb6b41acd313c2`. The checkpoint is about 5.15 GB. Its source model is Google Gemma 4 E4B instruction-tuned; review the [model card](https://huggingface.co/google/gemma-4-E4B-it) and license terms before use. MLX-VLM is the only supported model runtime in version 0.1.
+The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/gemma-4-e4b-it-4bit`](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), pinned to revision `475b9088d29754a3379866cf5aeb6b41acd313c2`. The checkpoint is about 5.15 GB. Its source model is Google Gemma 4 E4B instruction-tuned; review the [model card](https://huggingface.co/google/gemma-4-E4B-it) and license terms before use. MLX-VLM 0.8.4 is the only supported model runtime in version 0.1. The full evaluation in `RESULTS.md` used MLX-VLM 0.7.10; a follow-up smoke run uses the current pin and does not replace those benchmark results.
 
 The first model run needs internet to fetch the approximately 5.15 GB checkpoint. After it is cached, inference runs locally; allow additional unified memory for the runtime. The selected 4-bit E4B model is intended to fit the 16 GB Apple Silicon laptop used to build this repo, but generation speed depends on chart count and other running apps. No OpenAI, Anthropic, Google, or AWS API key is used.
+
+See [RESULTS.md](RESULTS.md) for the full evaluation and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
 
 ```bash
 python -m pip install -e '.[mlx,dev]'
