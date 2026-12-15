@@ -73,133 +73,133 @@ Gallery selection is deterministic: one correct example and up to three incorrec
 
 ### reasoning / bar / `eval-bar-0100-eval_compact` / `calculate_difference`
 
-![Bar chart for reasoning task (eval-bar-0100-eval_compact). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
+![Bar chart for reasoning task (eval-bar-0100-eval_compact). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `73.0`; predicted: `58`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / bar / `eval-bar-0100-eval_compact` / `identify_trend`
 
-![Bar chart for reasoning task (eval-bar-0100-eval_compact). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
+![Bar chart for reasoning task (eval-bar-0100-eval_compact). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
 
 - Question: What is the direction of the overall linear trend from left to right?
 - Expected: `increasing`; predicted: `No clear linear trend`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / bar / `eval-bar-0100-eval_mono` / `calculate_difference`
 
-![Bar chart for reasoning task (eval-bar-0100-eval_mono). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_mono.png)
+![Bar chart for reasoning task (eval-bar-0100-eval_mono). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_mono.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `73.0`; predicted: `58`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / line / `eval-line-0100-eval_compact` / `calculate_difference`
 
-![Line chart for reasoning task (eval-line-0100-eval_compact). Plotted values: A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
+![Line chart for reasoning task (eval-line-0100-eval_compact). Plotted values (units): A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `83.0`; predicted: `70`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / line / `eval-line-0100-eval_compact` / `identify_trend`
 
-![Line chart for reasoning task (eval-line-0100-eval_compact). Plotted values: A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
+![Line chart for reasoning task (eval-line-0100-eval_compact). Plotted values (units): A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
 
 - Question: What is the direction of the overall linear trend from left to right?
 - Expected: `increasing`; predicted: `No clear linear trend`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / line / `eval-line-0100-eval_mono` / `calculate_difference`
 
-![Line chart for reasoning task (eval-line-0100-eval_mono). Plotted values: A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_mono.png)
+![Line chart for reasoning task (eval-line-0100-eval_mono). Plotted values (units): A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_mono.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `83.0`; predicted: `70`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / scatter / `eval-scatter-0100-eval_compact` / `calculate_difference`
 
-![Scatter chart for reasoning task (eval-scatter-0100-eval_compact). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
+![Scatter chart for reasoning task (eval-scatter-0100-eval_compact). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `45.0`; predicted: `45`; correct: `True`; confidence: `1.0`.
 
 ### reasoning / scatter / `eval-scatter-0100-eval_compact` / `identify_trend`
 
-![Scatter chart for reasoning task (eval-scatter-0100-eval_compact). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
+![Scatter chart for reasoning task (eval-scatter-0100-eval_compact). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
 
 - Question: What is the direction of association between x and y?
 - Expected: `decreasing`; predicted: `negative`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / scatter / `eval-scatter-0100-eval_mono` / `identify_trend`
 
-![Scatter chart for reasoning task (eval-scatter-0100-eval_mono). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_mono.png)
+![Scatter chart for reasoning task (eval-scatter-0100-eval_mono). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_mono.png)
 
 - Question: What is the direction of association between x and y?
 - Expected: `decreasing`; predicted: `negative`; correct: `False`; confidence: `1.0`.
 
 ### reasoning / scatter / `eval-scatter-0100-eval_pastel` / `calculate_difference`
 
-![Scatter chart for reasoning task (eval-scatter-0100-eval_pastel). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_pastel.png)
+![Scatter chart for reasoning task (eval-scatter-0100-eval_pastel). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_pastel.png)
 
 - Question: What is the difference between the highest and lowest y-values?
 - Expected: `45.0`; predicted: `55`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / bar / `eval-bar-0100-eval_compact` / `find_maximum`
 
-![Bar chart for visual reading task (eval-bar-0100-eval_compact). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
+![Bar chart for visual reading task (eval-bar-0100-eval_compact). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
 
 - Question: Which position has the highest y-value?
 - Expected: `D`; predicted: `D`; correct: `True`; confidence: `1.0`.
 
 ### visual_reading / bar / `eval-bar-0100-eval_compact` / `read_value`
 
-![Bar chart for visual reading task (eval-bar-0100-eval_compact). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
+![Bar chart for visual reading task (eval-bar-0100-eval_compact). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_compact.png)
 
 - Question: What y-value is plotted at position C?
 - Expected: `51.0`; predicted: `50`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / bar / `eval-bar-0100-eval_mono` / `read_value`
 
-![Bar chart for visual reading task (eval-bar-0100-eval_mono). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_mono.png)
+![Bar chart for visual reading task (eval-bar-0100-eval_mono). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_mono.png)
 
 - Question: What y-value is plotted at position C?
 - Expected: `51.0`; predicted: `50`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / bar / `eval-bar-0100-eval_pastel` / `read_value`
 
-![Bar chart for visual reading task (eval-bar-0100-eval_pastel). Plotted values: A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_pastel.png)
+![Bar chart for visual reading task (eval-bar-0100-eval_pastel). Plotted values (units): A: 67, B: 14, C: 51, D: 87, E: 38, F: 79.](gallery/eval-bar-0100-eval_pastel.png)
 
 - Question: What y-value is plotted at position C?
 - Expected: `51.0`; predicted: `50`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / line / `eval-line-0100-eval_compact` / `find_maximum`
 
-![Line chart for visual reading task (eval-line-0100-eval_compact). Plotted values: A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
+![Line chart for visual reading task (eval-line-0100-eval_compact). Plotted values (units): A: 17, B: 27, C: 100, D: 46, E: 93, F: 65.](gallery/eval-line-0100-eval_compact.png)
 
 - Question: Which position has the highest y-value?
 - Expected: `C`; predicted: `C`; correct: `True`; confidence: `1.0`.
 
 ### visual_reading / scatter / `eval-scatter-0100-eval_compact` / `find_maximum`
 
-![Scatter chart for visual reading task (eval-scatter-0100-eval_compact). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
+![Scatter chart for visual reading task (eval-scatter-0100-eval_compact). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
 
 - Question: Which position has the highest y-value?
 - Expected: `1`; predicted: `1`; correct: `True`; confidence: `1.0`.
 
 ### visual_reading / scatter / `eval-scatter-0100-eval_compact` / `read_value`
 
-![Scatter chart for visual reading task (eval-scatter-0100-eval_compact). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
+![Scatter chart for visual reading task (eval-scatter-0100-eval_compact). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_compact.png)
 
 - Question: What y-value is plotted at position 3?
 - Expected: `74.0`; predicted: `75`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / scatter / `eval-scatter-0100-eval_mono` / `read_value`
 
-![Scatter chart for visual reading task (eval-scatter-0100-eval_mono). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_mono.png)
+![Scatter chart for visual reading task (eval-scatter-0100-eval_mono). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_mono.png)
 
 - Question: What y-value is plotted at position 3?
 - Expected: `74.0`; predicted: `75`; correct: `False`; confidence: `1.0`.
 
 ### visual_reading / scatter / `eval-scatter-0100-eval_pastel` / `read_value`
 
-![Scatter chart for visual reading task (eval-scatter-0100-eval_pastel). Plotted values: 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_pastel.png)
+![Scatter chart for visual reading task (eval-scatter-0100-eval_pastel). Plotted values (units): 1: 97, 2: 83, 3: 74, 4: 80, 5: 71, 6: 52.](gallery/eval-scatter-0100-eval_pastel.png)
 
 - Question: What y-value is plotted at position 3?
 - Expected: `74.0`; predicted: `75`; correct: `False`; confidence: `1.0`.
