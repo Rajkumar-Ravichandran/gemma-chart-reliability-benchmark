@@ -24,6 +24,25 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert str(dataset_dir) not in metrics
 
 
+def test_rerunning_report_removes_stale_gallery_images(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    output_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    write_report(scored, output_dir)
+    gallery_dir = output_dir / "gallery"
+    old_images = list(gallery_dir.glob("*.png"))
+    assert old_images
+
+    scored["rows"] = []
+    write_report(scored, output_dir)
+
+    assert list(gallery_dir.glob("*.png")) == []
+
+
 def test_chart_alt_text_reports_default_scale_and_units() -> None:
     alt = _chart_alt_text(
         {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},

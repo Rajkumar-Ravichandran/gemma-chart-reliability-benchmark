@@ -71,6 +71,9 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     overall = scored["overall"]
     gold_path = Path(scored["dataset_dir"]) / "gold" / f"{scored['run']['split']}.jsonl"
     gold_by_id = {item["example_id"]: item for item in read_jsonl(gold_path)}
+    gallery_dir = out / "gallery"
+    if gallery_dir.exists():
+        shutil.rmtree(gallery_dir)
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
@@ -153,7 +156,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 if key in seen:
                     continue
                 seen.add(key)
-                gallery_image = out / "gallery" / f"{row['example_id']}.png"
+                gallery_image = gallery_dir / f"{row['example_id']}.png"
                 gallery_image.parent.mkdir(parents=True, exist_ok=True)
                 source_image = Path(scored["dataset_dir"]) / row["image"]
                 shutil.copyfile(source_image, gallery_image)
