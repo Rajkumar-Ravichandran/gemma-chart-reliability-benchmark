@@ -45,6 +45,23 @@ def test_rerunning_report_removes_stale_gallery_images(
     assert list(gallery_dir.glob("*.png")) == []
 
 
+def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    scored["rows"][0]["example_id"] = "../../outside"
+
+    write_report(scored, report_dir)
+
+    gallery_files = list((report_dir / "gallery").glob("*.png"))
+    assert gallery_files
+    assert all(path.parent == report_dir / "gallery" for path in gallery_files)
+    assert not (tmp_path / "outside.png").exists()
+
+
 def test_report_renders_confidence_bins_with_oracle_warning(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "oracle"
     report_dir = tmp_path / "oracle-report"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -27,6 +28,14 @@ def _inline_code(value: Any) -> str:
     if text.startswith(" ") or text.endswith(" "):
         text = f" {text} "
     return f"{fence}{text}{fence}"
+
+
+def _gallery_filename(example_id: Any) -> str:
+    """Return a stable filename that cannot escape the report gallery."""
+    value = str(example_id)
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", value).strip("-_") or "example"
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:10]
+    return f"{slug[:80]}-{digest}.png"
 
 
 def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> str:
@@ -174,11 +183,11 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 if key in seen:
                     continue
                 seen.add(key)
-                gallery_image = gallery_dir / f"{row['example_id']}.png"
+                gallery_image = gallery_dir / _gallery_filename(row["example_id"])
                 gallery_image.parent.mkdir(parents=True, exist_ok=True)
                 source_image = Path(scored["dataset_dir"]) / row["image"]
                 shutil.copyfile(source_image, gallery_image)
-                rel_image = f"gallery/{row['example_id']}.png"
+                rel_image = f"gallery/{gallery_image.name}"
                 chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
                 alt_text = _chart_alt_text(row, chart_spec)
                 alt_text = alt_text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
