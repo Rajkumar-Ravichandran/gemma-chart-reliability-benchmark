@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from chartscope.inference import run_inference, run_oracle
 from chartscope.report import _chart_alt_text, write_report
 from chartscope.scoring import score_run
@@ -59,6 +61,16 @@ def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
     gallery_files = list((report_dir / "gallery").glob("*.png"))
     assert gallery_files
     assert all(path.parent == report_dir / "gallery" for path in gallery_files)
+
+
+def test_report_rejects_image_path_outside_dataset_root(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    scored["rows"][0]["image"] = "../private.png"
+
+    with pytest.raises(ValueError, match="escapes dataset root"):
+        write_report(scored, tmp_path / "report")
     assert not (tmp_path / "outside.png").exists()
 
 

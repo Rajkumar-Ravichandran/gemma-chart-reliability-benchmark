@@ -174,6 +174,17 @@ def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
         return [json.loads(line) for line in stream if line.strip()]
 
 
+def resolve_dataset_image(root: str | Path, image: str | Path) -> Path:
+    """Resolve an image path and reject paths that escape the dataset root."""
+    base = Path(root).resolve(strict=True)
+    candidate = (base / image).resolve(strict=False)
+    try:
+        candidate.relative_to(base)
+    except ValueError as exc:
+        raise ValueError(f"Dataset image path escapes dataset root: {image}") from exc
+    return candidate.resolve(strict=True)
+
+
 def validate_split_isolation(root: str | Path) -> None:
     """Fail closed if source seeds or template families cross dev/eval."""
     base = Path(root)

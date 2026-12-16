@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import __version__
-from .dataset import PROTOCOL_VERSION, read_jsonl
+from .dataset import PROTOCOL_VERSION, read_jsonl, resolve_dataset_image
 
 
 MODEL_ID = "mlx-community/gemma-4-e4b-it-4bit"
@@ -178,9 +178,9 @@ def run_inference(
     for row in rows:
         image = None
         if control == "image":
-            image = root / row["image"]
+            image = resolve_dataset_image(root, row["image"])
         elif control == "wrong_image":
-            image = root / wrong_images[row["example_id"]]
+            image = resolve_dataset_image(root, wrong_images[row["example_id"]])
         start = time.perf_counter()
         try:
             raw = backend.generate(image, row["questions"])

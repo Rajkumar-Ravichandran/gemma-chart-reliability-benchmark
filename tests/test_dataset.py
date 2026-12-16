@@ -9,6 +9,7 @@ from chartscope.dataset import (
     _slope,
     generate_dataset,
     read_jsonl,
+    resolve_dataset_image,
     validate_split_isolation,
 )
 
@@ -62,6 +63,22 @@ def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
     for relative in paths:
         assert (first / relative).read_bytes() == (second / relative).read_bytes()
     assert (first / "inputs/eval.jsonl").read_bytes() == (second / "inputs/eval.jsonl").read_bytes()
+
+
+def test_dataset_image_path_must_resolve_inside_dataset_root(tmp_path: Path) -> None:
+    dataset = tmp_path / "dataset"
+    image_dir = dataset / "images"
+    image_dir.mkdir(parents=True)
+    (image_dir / "chart.png").write_bytes(b"chart")
+    outside = tmp_path / "private.png"
+    outside.write_bytes(b"private")
+
+    assert resolve_dataset_image(dataset, "images/chart.png") == image_dir / "chart.png"
+    with pytest.raises(ValueError, match="escapes dataset root"):
+        resolve_dataset_image(dataset, "../private.png")
+    (image_dir / "linked.png").symlink_to(outside)
+    with pytest.raises(ValueError, match="escapes dataset root"):
+        resolve_dataset_image(dataset, "images/linked.png")
 
 
 def test_scaled_pair_changes_numeric_answers_by_two(dataset_dir: Path) -> None:
