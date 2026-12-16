@@ -12,6 +12,8 @@ from typing import Any
 
 from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl, validate_split_isolation
 
+CONFIDENCE_CALIBRATION_BINS = 10
+
 
 def _extract_object(text: str) -> dict[str, Any] | None:
     try:
@@ -185,6 +187,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     attempted = [row for row in parsed if not row["abstain"]]
     numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
     confidence_rows = [row for row in attempted if row["confidence"] is not None]
+    confidence_calibration = _confidence_calibration(confidence_rows)
     scatter_direction_rows = [
         row for row in rows if row.get("scatter_direction_alias_correct") is not None
     ]
@@ -223,8 +226,44 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "numeric_n": len(numeric),
         "confidence_brier_answered": sum((row["confidence"] - float(row["correct"])) ** 2 for row in confidence_rows) / len(confidence_rows) if confidence_rows else None,
         "confidence_answered_n": len(confidence_rows),
+        "confidence_calibration": confidence_calibration,
         "inference_errors": sum(bool(row["inference_error"]) for row in rows),
         "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
+    }
+
+
+def _confidence_calibration(rows: list[dict[str, Any]], bins: int = CONFIDENCE_CALIBRATION_BINS) -> dict[str, Any]:
+    """Summarize self-reported confidence calibration for attempted answers."""
+    if bins < 1:
+        raise ValueError("Calibration bin count must be positive")
+    grouped: list[list[dict[str, Any]]] = [[] for _ in range(bins)]
+    for row in rows:
+        confidence = row["confidence"]
+        if confidence is None or not math.isfinite(confidence) or not 0 <= confidence <= 1:
+            continue
+        grouped[min(int(confidence * bins), bins - 1)].append(row)
+
+    total = sum(map(len, grouped))
+    calibration_bins = []
+    weighted_gap = 0.0
+    for index, members in enumerate(grouped):
+        if not members:
+            continue
+        mean_confidence = sum(row["confidence"] for row in members) / len(members)
+        accuracy = sum(bool(row["correct"]) for row in members) / len(members)
+        weighted_gap += len(members) / total * abs(mean_confidence - accuracy)
+        calibration_bins.append({
+            "lower_bound": index / bins,
+            "upper_bound": (index + 1) / bins,
+            "n": len(members),
+            "mean_confidence": mean_confidence,
+            "accuracy": accuracy,
+        })
+    return {
+        "method": f"equal-width expected calibration error ({bins} bins; attempted answers)",
+        "expected_calibration_error": weighted_gap if total else None,
+        "n": total,
+        "bins": calibration_bins,
     }
 
 

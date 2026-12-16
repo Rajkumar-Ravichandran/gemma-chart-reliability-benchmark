@@ -12,6 +12,8 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     report = report_path.read_text()
     assert "not evidence about Gemma 4" in report
     assert "cluster-bootstrap" in report
+    assert "Confidence expected calibration error" in report
+    assert "depends on the bin count and sample size" in report
     assert (report_path.parent / "gallery").is_dir()
     gallery_alts = [
         line.split("](", 1)[0][2:] for line in report.splitlines() if line.startswith("![")

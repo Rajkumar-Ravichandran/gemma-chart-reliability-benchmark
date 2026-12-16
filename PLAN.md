@@ -26,7 +26,7 @@ Build a reproducible, local benchmark for how reliably Gemma 4 reads and reasons
 
 - Reading: exact normalized match for category/comparison answers and numeric accuracy within a predeclared tolerance for values.
 - Reasoning: numeric accuracy within the same declared tolerance; report mean absolute error as a secondary metric.
-- Report parse/valid-response rate, explicit abstention rate, accuracy among attempted answers, coverage-versus-risk, and confidence Brier score on attempted answers only (with its denominator). Evaluate abstentions through coverage and all-question accuracy. Never count malformed output as correct.
+- Report parse/valid-response rate, explicit abstention rate, accuracy among attempted answers, coverage-versus-risk, confidence Brier score, and ten-bin equal-width expected calibration error on attempted answers only (with denominators and non-empty bin counts). Treat confidence as self-reported and the calibration estimate as sample-size and bin-dependent. Evaluate abstentions through coverage and all-question accuracy. Never count malformed output as correct.
 - Report overall, task, chart-family, visual-style-preset, and perturbation-slice sample counts and metrics. Compute 95% cluster-bootstrap intervals by resampling independent source-data/chart clusters within chart-family strata; state that intervals are conditional on the included style presets and show per-preset results. The interval is a coarse estimate based on 20 data seeds per family.
 - Select error-gallery examples by stable ID using a fixed per-slice rule; include correct and incorrect examples.
 

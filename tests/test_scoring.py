@@ -6,7 +6,7 @@ import pytest
 
 from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
-from chartscope.scoring import _answer_map, _direction_alias, _is_correct, _summary, score_run
+from chartscope.scoring import _answer_map, _confidence_calibration, _direction_alias, _is_correct, _summary, score_run
 
 
 def test_numeric_tolerance_and_categorical_exactness() -> None:
@@ -43,6 +43,27 @@ def test_scatter_direction_sensitivity_reports_secondary_rescues() -> None:
     assert summary["scatter_direction_sensitivity"] == {
         "n": 2, "strict_accuracy": 0.0, "alias_aware_accuracy": 0.5, "synonym_rescues": 1,
     }
+
+
+def test_confidence_calibration_reports_equal_width_bins_and_weighted_error() -> None:
+    rows = [
+        {"confidence": 0.2, "correct": True},
+        {"confidence": 0.3, "correct": False},
+        {"confidence": 1.0, "correct": True},
+    ]
+    result = _confidence_calibration(rows, bins=2)
+    assert result["n"] == 3
+    assert result["expected_calibration_error"] == pytest.approx(1 / 6)
+    assert result["bins"] == [
+        {"lower_bound": 0.0, "upper_bound": 0.5, "n": 2, "mean_confidence": 0.25, "accuracy": 0.5},
+        {"lower_bound": 0.5, "upper_bound": 1.0, "n": 1, "mean_confidence": 1.0, "accuracy": 1.0},
+    ]
+
+
+def test_confidence_calibration_is_unavailable_without_valid_confidence() -> None:
+    assert _confidence_calibration([])["expected_calibration_error"] is None
+    with pytest.raises(ValueError, match="bin count must be positive"):
+        _confidence_calibration([], bins=0)
 
 
 def test_unrepresentably_large_integer_answer_is_incorrect_without_crashing() -> None:

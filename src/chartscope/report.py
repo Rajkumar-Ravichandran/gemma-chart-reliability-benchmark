@@ -104,6 +104,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| Explicit abstention rate | {_fmt(overall['abstention_rate'])} |",
         f"| Numeric MAE | {_fmt(overall['numeric_mae'])} (n={overall['numeric_n']}) |",
         f"| Confidence Brier score (attempted answers only) | {_fmt(overall['confidence_brier_answered'])} (n={overall['confidence_answered_n']}) |",
+        f"| Confidence expected calibration error (10 equal-width bins; attempted answers) | {_fmt(overall['confidence_calibration']['expected_calibration_error'])} (n={overall['confidence_calibration']['n']}) |",
         f"| Mean inference latency | {_fmt(overall['mean_latency_seconds'])} seconds/chart |",
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
         f"| Independent source seed clusters | {overall['source_seed_clusters']} |",
@@ -176,7 +177,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. Confidence is self-reported; Brier score is conditional on attempted answers. Bootstrap intervals are conditional on the included style presets; inspect per-preset results and independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. Confidence is self-reported; Brier score and expected calibration error are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])
