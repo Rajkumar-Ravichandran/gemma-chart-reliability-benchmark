@@ -92,6 +92,21 @@ def test_split_checker_rejects_mismatched_input_gold_grouping(tmp_path: Path, da
         validate_split_isolation(copied)
 
 
+def test_split_checker_rejects_extra_gold_answers(tmp_path: Path, dataset_dir: Path) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    rows = read_jsonl(gold_path)
+    rows[0]["answers"]["unasked_question"] = {
+        "answer": "unexpected",
+        "answer_type": "category",
+        "task_family": "reasoning",
+    }
+    gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Question/answer IDs differ"):
+        validate_split_isolation(copied)
+
+
 @pytest.mark.parametrize(
     ("example_id", "question_id", "invalid_answer"),
     [

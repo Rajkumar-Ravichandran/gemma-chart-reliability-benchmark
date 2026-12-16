@@ -202,6 +202,10 @@ def validate_split_isolation(root: str | Path) -> None:
             gold_row = gold_by_id[input_row["example_id"]]
             if any(input_row[field] != gold_row[field] for field in shared_fields):
                 raise ValueError(f"Input/gold grouping metadata differs for {input_row['example_id']}")
+            question_ids = [question["id"] for question in input_row["questions"]]
+            answer_ids = set(gold_row["answers"])
+            if len(question_ids) != len(set(question_ids)) or set(question_ids) != answer_ids:
+                raise ValueError(f"Question/answer IDs differ for {input_row['example_id']}")
         paired: dict[str, list[dict[str, Any]]] = {}
         for row in gold:
             paired.setdefault(row["pair_group_id"], []).append(row)
