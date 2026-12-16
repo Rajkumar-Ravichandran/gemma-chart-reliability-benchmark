@@ -1,10 +1,16 @@
 import json
 import shutil
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 
-from chartscope.dataset import _slope, generate_dataset, read_jsonl, validate_split_isolation
+from chartscope.dataset import (
+    _slope,
+    generate_dataset,
+    read_jsonl,
+    validate_split_isolation,
+)
 
 
 def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
@@ -22,8 +28,8 @@ def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
         labels = scatter["chart_spec"]["labels"]
         values = scatter["chart_spec"]["values"]
         assert labels == ["1", "2", "3", "4", "5", "6"]
-        assert not all(a < b for a, b in zip(values, values[1:]))
-        assert not all(a > b for a, b in zip(values, values[1:]))
+        assert not all(a < b for a, b in pairwise(values))
+        assert not all(a > b for a, b in pairwise(values))
         expected_trend = "increasing" if _slope([float(value) for value in values]) > 0 else "decreasing"
         assert scatter["answers"]["identify_trend"]["answer"] == expected_trend
     scatter_input = next(row for row in read_jsonl(dataset_dir / "inputs/eval.jsonl") if row["chart_family"] == "scatter")
@@ -89,6 +95,33 @@ def test_split_checker_rejects_mismatched_input_gold_grouping(tmp_path: Path, da
     rows[0]["style_preset"] = "eval_mono"
     gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
     with pytest.raises(ValueError, match="Input/gold grouping metadata differs"):
+        validate_split_isolation(copied)
+
+
+@pytest.mark.parametrize("mismatch", ["extra_gold", "missing_gold", "duplicate_question"])
+def test_split_checker_rejects_question_answer_id_mismatch(
+    tmp_path: Path, dataset_dir: Path, mismatch: str
+) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    if mismatch == "duplicate_question":
+        input_path = copied / "inputs/eval.jsonl"
+        rows = read_jsonl(input_path)
+        rows[0]["questions"][-1]["id"] = rows[0]["questions"][0]["id"]
+        input_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    else:
+        gold_path = copied / "gold/eval.jsonl"
+        rows = read_jsonl(gold_path)
+        if mismatch == "extra_gold":
+            rows[0]["answers"]["unasked_question"] = {
+                "answer": "unexpected",
+                "answer_type": "category",
+                "task_family": "reasoning",
+            }
+        else:
+            rows[0]["answers"].pop(next(iter(rows[0]["answers"])))
+        gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Question/answer IDs differ"):
         validate_split_isolation(copied)
 
 

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import random
+from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from PIL import __version__ as pillow_version
 
-from .render import STYLES, render_chart
-
+from .render import render_chart
 
 PROTOCOL_VERSION = "1.0"
 DEV_SEEDS = tuple(range(4))
@@ -50,7 +50,7 @@ def _source_data(seed: int, family: str) -> tuple[list[str], list[int]]:
             values = [base + slope * index + rng.randint(-9, 9) for index in range(len(labels))]
             if min(values) < 12 or max(values) > 100:
                 continue
-            if all(a < b for a, b in zip(values, values[1:])) or all(a > b for a, b in zip(values, values[1:])):
+            if all(a < b for a, b in pairwise(values)) or all(a > b for a, b in pairwise(values)):
                 continue
         else:
             values = rng.sample(range(12, 101), len(labels))
@@ -202,6 +202,10 @@ def validate_split_isolation(root: str | Path) -> None:
             gold_row = gold_by_id[input_row["example_id"]]
             if any(input_row[field] != gold_row[field] for field in shared_fields):
                 raise ValueError(f"Input/gold grouping metadata differs for {input_row['example_id']}")
+            question_ids = [question["id"] for question in input_row["questions"]]
+            answer_ids = set(gold_row["answers"])
+            if len(question_ids) != len(set(question_ids)) or set(question_ids) != answer_ids:
+                raise ValueError(f"Question/answer IDs differ for {input_row['example_id']}")
         paired: dict[str, list[dict[str, Any]]] = {}
         for row in gold:
             paired.setdefault(row["pair_group_id"], []).append(row)
