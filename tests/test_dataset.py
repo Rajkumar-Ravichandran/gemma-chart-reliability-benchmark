@@ -92,6 +92,63 @@ def test_split_checker_rejects_mismatched_input_gold_grouping(tmp_path: Path, da
         validate_split_isolation(copied)
 
 
+@pytest.mark.parametrize(
+    ("example_id", "question_id", "invalid_answer"),
+    [
+        ("eval-bar-0100-eval_mono", "read_value", -1),
+        ("eval-bar-0100-eval_scaled", "read_value", 999),
+        ("eval-bar-0100-eval_scaled", "find_maximum", "A"),
+    ],
+)
+def test_split_checker_rejects_broken_transformation_answers(
+    tmp_path: Path,
+    dataset_dir: Path,
+    example_id: str,
+    question_id: str,
+    invalid_answer: int | str,
+) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    rows = read_jsonl(gold_path)
+    row = next(item for item in rows if item["example_id"] == example_id)
+    row["answers"][question_id]["answer"] = invalid_answer
+    gold_path.write_text("".join(json.dumps(item) + "\n" for item in rows))
+
+    with pytest.raises(ValueError, match="invalid transformed answer"):
+        validate_split_isolation(copied)
+
+
+def test_split_checker_rejects_changed_source_data_within_transformation_pair(
+    tmp_path: Path, dataset_dir: Path
+) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    rows = read_jsonl(gold_path)
+    row = next(item for item in rows if item["example_id"] == "eval-bar-0100-eval_mono")
+    row["source_data"]["values"][0] += 1
+    gold_path.write_text("".join(json.dumps(item) + "\n" for item in rows))
+
+    with pytest.raises(ValueError, match="inconsistent source data"):
+        validate_split_isolation(copied)
+
+
+def test_split_checker_rejects_changed_chart_data_within_transformation_pair(
+    tmp_path: Path, dataset_dir: Path
+) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/eval.jsonl"
+    rows = read_jsonl(gold_path)
+    row = next(item for item in rows if item["example_id"] == "eval-bar-0100-eval_mono")
+    row["chart_spec"]["values"][0] += 1
+    gold_path.write_text("".join(json.dumps(item) + "\n" for item in rows))
+
+    with pytest.raises(ValueError, match="inconsistent chart data"):
+        validate_split_isolation(copied)
+
+
 def test_split_checker_rejects_duplicate_example_ids(tmp_path: Path, dataset_dir: Path) -> None:
     copied = tmp_path / "copied"
     shutil.copytree(dataset_dir, copied)
