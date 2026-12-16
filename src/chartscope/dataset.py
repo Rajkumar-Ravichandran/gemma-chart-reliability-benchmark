@@ -202,6 +202,38 @@ def validate_split_isolation(root: str | Path) -> None:
             gold_row = gold_by_id[input_row["example_id"]]
             if any(input_row[field] != gold_row[field] for field in shared_fields):
                 raise ValueError(f"Input/gold grouping metadata differs for {input_row['example_id']}")
+        paired: dict[str, list[dict[str, Any]]] = {}
+        for row in gold:
+            paired.setdefault(row["pair_group_id"], []).append(row)
+        for pair_id, variants in paired.items():
+            reference = next((row for row in variants if row["scale_factor"] == 1), None)
+            if reference is None:
+                raise ValueError(f"Pair {pair_id} has no unscaled reference")
+            for variant in variants:
+                if (
+                    variant["chart_spec"]["chart_family"] != reference["chart_spec"]["chart_family"]
+                    or variant["chart_spec"]["labels"] != reference["chart_spec"]["labels"]
+                    or variant["chart_spec"]["values"] != reference["chart_spec"]["values"]
+                ):
+                    raise ValueError(f"Pair {pair_id} has inconsistent chart data")
+                if variant["source_data"] != reference["source_data"]:
+                    raise ValueError(f"Pair {pair_id} has inconsistent source data")
+                for question_id, reference_answer in reference["answers"].items():
+                    candidate_answer = variant["answers"].get(question_id)
+                    if candidate_answer is None:
+                        raise ValueError(f"Pair {pair_id} is missing answer {question_id}")
+                    if (
+                        candidate_answer["answer_type"] != reference_answer["answer_type"]
+                        or candidate_answer["task_family"] != reference_answer["task_family"]
+                    ):
+                        raise ValueError(f"Pair {pair_id} has inconsistent answer metadata")
+                    expected_answer = reference_answer["answer"]
+                    if reference_answer["answer_type"] == "numeric":
+                        expected_answer *= variant["scale_factor"]
+                    if candidate_answer["answer"] != expected_answer:
+                        raise ValueError(
+                            f"Pair {pair_id} has an invalid transformed answer for {question_id}"
+                        )
         if any("answers" in row or "source_data" in row or "chart_spec" in row or "transformation" in row or "scale_factor" in row for row in inputs):
             raise ValueError(f"Gold/source fields leaked into {split} model inputs")
 
