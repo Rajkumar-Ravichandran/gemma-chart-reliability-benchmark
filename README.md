@@ -17,7 +17,7 @@ This repository contains a controlled synthetic benchmark, not evidence about pe
 Python 3.13 or newer is required. The project is validated with Python 3.15.3. The offline fixture does not download any model or dataset.
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 chartscope demo --out ./artifacts/offline-demo
