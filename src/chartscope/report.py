@@ -63,7 +63,8 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
             points.append(f"{label}: {formatted}")
     except (TypeError, ValueError, OverflowError):
         return description
-    unit_label = "units ×2" if scale != 1 else "units"
+    scale_label = format(scale, ".12g")
+    unit_label = f"units ×{scale_label}" if scale != 1 else "units"
     return f"{description} Plotted values ({unit_label}): {', '.join(points)}."
 
 

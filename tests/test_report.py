@@ -98,6 +98,27 @@ def test_chart_alt_text_reports_scaled_values_and_units() -> None:
     )
 
 
+def test_chart_alt_text_reports_actual_non_integer_scale() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},
+        {"labels": ["A", "B"], "values": [12, 7.25], "scale_factor": 0.5},
+    )
+
+    assert alt == (
+        "Bar chart for visual reading task (chart-1). "
+        "Plotted values (units ×0.5): A: 6, B: 3.625."
+    )
+
+
+def test_chart_alt_text_reports_actual_integer_scale() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "visual_reading", "example_id": "chart-1"},
+        {"labels": ["A"], "values": [12], "scale_factor": 3},
+    )
+
+    assert alt.endswith("Plotted values (units ×3): A: 36.")
+
+
 def test_chart_alt_text_falls_back_for_invalid_chart_values() -> None:
     row = {"chart_family": "line", "task_family": "reasoning", "example_id": "chart-2"}
     fallback = "Line chart for reasoning task (chart-2)."
