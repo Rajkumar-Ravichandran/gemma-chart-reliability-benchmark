@@ -127,6 +127,23 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     ]
     for name, values in scored["slices"]["task_family"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} | {_fmt(values['numeric_mae'])} |")
+    calibration_bins = overall["confidence_calibration"]["bins"]
+    lines.extend(["", "## Confidence calibration bins", ""])
+    if calibration_bins:
+        lines.extend([
+            "Each row groups attempted answers by reported confidence. Expected calibration error weights the absolute confidence-accuracy gap by the bin share.",
+            "",
+            "| Confidence range | n | Mean confidence | Observed accuracy |",
+            "|---|---:|---:|---:|",
+        ])
+        for item in calibration_bins:
+            upper = "]" if item["upper_bound"] == 1 else ")"
+            lines.append(
+                f"| [{_fmt(item['lower_bound'])}, {_fmt(item['upper_bound'])}{upper} | {item['n']} | "
+                f"{_fmt(item['mean_confidence'])} | {_fmt(item['accuracy'])} |"
+            )
+    else:
+        lines.append("No attempted answers have valid confidence values.")
     lines.extend(["", "## Chart-family and style slices", "", "### Chart family", "", "| Family | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
     for name, values in scored["slices"]["chart_family"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} |")

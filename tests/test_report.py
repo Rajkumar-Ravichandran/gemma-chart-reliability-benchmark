@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from chartscope.inference import run_inference
+from chartscope.inference import run_inference, run_oracle
 from chartscope.report import _chart_alt_text, write_report
 from chartscope.scoring import score_run
 
@@ -43,6 +43,18 @@ def test_rerunning_report_removes_stale_gallery_images(
     write_report(scored, output_dir)
 
     assert list(gallery_dir.glob("*.png")) == []
+
+
+def test_report_renders_confidence_bins_with_oracle_warning(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "oracle"
+    report_dir = tmp_path / "oracle-report"
+    run_oracle(dataset_dir, run_dir)
+
+    report = write_report(score_run(dataset_dir, run_dir), report_dir).read_text()
+
+    assert "source-data oracle reads gold answers and is an upper bound only" in report
+    assert "## Confidence calibration bins" in report
+    assert "| [0.900, 1.000] | 1440 | 1.000 | 1.000 |" in report
 
 
 def test_chart_alt_text_reports_default_scale_and_units() -> None:
