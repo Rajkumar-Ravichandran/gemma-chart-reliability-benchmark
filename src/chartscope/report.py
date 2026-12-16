@@ -10,6 +10,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .dataset import resolve_dataset_image
+
 from .dataset import read_jsonl
 
 
@@ -186,7 +188,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 seen.add(key)
                 gallery_image = gallery_dir / _gallery_filename(row["example_id"])
                 gallery_image.parent.mkdir(parents=True, exist_ok=True)
-                source_image = Path(scored["dataset_dir"]) / row["image"]
+                source_image = resolve_dataset_image(scored["dataset_dir"], row["image"])
                 shutil.copyfile(source_image, gallery_image)
                 rel_image = f"gallery/{gallery_image.name}"
                 chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
