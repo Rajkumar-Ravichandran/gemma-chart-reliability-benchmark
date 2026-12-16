@@ -1,10 +1,16 @@
 import json
 import shutil
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 
-from chartscope.dataset import _slope, generate_dataset, read_jsonl, validate_split_isolation
+from chartscope.dataset import (
+    _slope,
+    generate_dataset,
+    read_jsonl,
+    validate_split_isolation,
+)
 
 
 def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
@@ -22,8 +28,8 @@ def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
         labels = scatter["chart_spec"]["labels"]
         values = scatter["chart_spec"]["values"]
         assert labels == ["1", "2", "3", "4", "5", "6"]
-        assert not all(a < b for a, b in zip(values, values[1:]))
-        assert not all(a > b for a, b in zip(values, values[1:]))
+        assert not all(a < b for a, b in pairwise(values))
+        assert not all(a > b for a, b in pairwise(values))
         expected_trend = "increasing" if _slope([float(value) for value in values]) > 0 else "decreasing"
         assert scatter["answers"]["identify_trend"]["answer"] == expected_trend
     scatter_input = next(row for row in read_jsonl(dataset_dir / "inputs/eval.jsonl") if row["chart_family"] == "scatter")
