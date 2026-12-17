@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib.metadata
 import json
 import platform
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -21,6 +24,7 @@ PROMPT_INSTRUCTIONS = (
     '{"answers":[{"id":"...","answer":"or number","confidence":0.0,"abstain":false}]}. '
     "Confidence must be a number from 0 to 1. Do not add commentary."
 )
+MAGNITUDE_API_URL = "http://127.0.0.1:10100/inference/v1/chat/completions"
 
 
 class Backend(Protocol):
@@ -119,11 +123,83 @@ class MlxGemmaBackend:
         return str(getattr(result, "text", result))
 
 
+class MagnitudeBackend:
+    """Send image-only requests to a local Magnitude OpenAI-compatible server."""
+
+    name = "magnitude-local-openai-compatible"
+
+    def __init__(self, model_id: str | None = None) -> None:
+        import os
+
+        self.model_id = model_id or os.environ.get("CHARTSCOPE_MAGNITUDE_MODEL", "").strip()
+        if not self.model_id:
+            raise RuntimeError(
+                "Set CHARTSCOPE_MAGNITUDE_MODEL to an exact model ID from "
+                "http://127.0.0.1:10100/inference/v1/models"
+            )
+
+    def generate(self, image_path: Path | None, questions: list[dict[str, str]]) -> str:
+        text = _prompt(questions, image_present=image_path is not None)
+        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        if image_path is not None:
+            encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+            content.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:image/png;base64,{encoded}"},
+            })
+        payload = json.dumps({
+            "model": self.model_id,
+            "messages": [{"role": "user", "content": content}],
+            "max_tokens": 512,
+            "temperature": 0,
+            "stream": False,
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            MAGNITUDE_API_URL,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            opener = urllib.request.build_opener(_LocalOnlyRedirectHandler())
+            with opener.open(request, timeout=180) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                "Cannot reach the local Magnitude server at 127.0.0.1:10100. "
+                "Start Magnitude and confirm the selected model is available."
+            ) from exc
+        try:
+            message = result["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("Magnitude returned an invalid chat-completion response") from exc
+        if isinstance(message, str):
+            return message
+        if isinstance(message, list):
+            text_parts = [
+                part["text"]
+                for part in message
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ]
+            if text_parts:
+                return "\n".join(text_parts)
+        raise RuntimeError("Magnitude returned no text content")
+
+
+class _LocalOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not allow a local inference server to redirect image data elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _make_backend(name: str) -> Backend:
     if name == "fixture":
         return FixtureBackend()
     if name == "mlx":
         return MlxGemmaBackend()
+    if name == "magnitude":
+        return MagnitudeBackend()
     raise ValueError(f"Unknown backend: {name}")
 
 
@@ -213,11 +289,20 @@ def run_inference(
         "backend": backend.name,
         "control": control,
         "split": split,
-        "model_id": MODEL_ID if backend_name == "mlx" else None,
+        "model_id": MODEL_ID if backend_name == "mlx" else getattr(backend, "model_id", None),
         "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
-        "prompt_version": PROMPT_VERSION if backend_name == "mlx" else None,
-        "prompt_template_sha256": hashlib.sha256((PROMPT_VERSION + PROMPT_INSTRUCTIONS).encode()).hexdigest() if backend_name == "mlx" else None,
-        "decode": {"max_tokens": 512, "temperature": 0.0, "top_p": 1.0} if backend_name == "mlx" else None,
+        "inference_endpoint": MAGNITUDE_API_URL if backend_name == "magnitude" else None,
+        "prompt_version": PROMPT_VERSION if backend_name in {"mlx", "magnitude"} else None,
+        "prompt_template_sha256": hashlib.sha256(
+            (PROMPT_VERSION + PROMPT_INSTRUCTIONS).encode()
+        ).hexdigest() if backend_name in {"mlx", "magnitude"} else None,
+        "decode": (
+            {"max_tokens": 512, "temperature": 0.0, "top_p": 1.0}
+            if backend_name == "mlx"
+            else {"max_tokens": 512, "temperature": 0.0}
+            if backend_name == "magnitude"
+            else None
+        ),
         "python": platform.python_version(),
         "platform": platform.platform(),
         "device_architecture": platform.machine(),

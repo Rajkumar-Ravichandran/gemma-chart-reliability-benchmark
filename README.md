@@ -32,6 +32,19 @@ The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/
 
 The first model run needs internet to fetch the approximately 5.15 GB checkpoint. After it is cached, inference runs locally; allow additional unified memory for the runtime. The selected 4-bit E4B model is intended to fit the 16 GB Apple Silicon laptop used to build this repo, but generation speed depends on chart count and other running apps. No OpenAI, Anthropic, Google, or AWS API key is used.
 
+### Use a local Magnitude server
+
+ChartScope also supports Magnitude through its local OpenAI-compatible image endpoint. This option is useful when Magnitude can run a vision-capable GGUF model on your hardware. It sends requests only to `127.0.0.1:10100`. It does not accept a remote endpoint or send an API key. Install and start Magnitude, then list its exact model IDs:
+
+```bash
+curl http://127.0.0.1:10100/inference/v1/models
+export CHARTSCOPE_MAGNITUDE_MODEL='paste-an-exact-local-model-id-here'
+chartscope run --data ./artifacts/data --split eval --backend magnitude --per-cell 1 --out ./artifacts/run-magnitude-smoke
+chartscope score --data ./artifacts/data --run ./artifacts/run-magnitude-smoke --out ./artifacts/report-magnitude-smoke
+```
+
+The smoke run tests one example in each chart-family/style cell. Run all three image conditions with the same model before comparing results. ChartScope records the model ID and local endpoint. It cannot verify the model checkpoint revision through this API, so preserve the local model ID and Magnitude version with any published results. Adapter tests use a mocked local response and do not count as model evaluation evidence. See the [Magnitude local inference API](https://github.com/magnitudedev/magnitude/blob/main/docs/api/overview.mdx) for its current endpoint behavior.
+
 See [RESULTS.md](RESULTS.md) for the full evaluation, a paired answerability result with retained model outputs, and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
 
 ```bash
