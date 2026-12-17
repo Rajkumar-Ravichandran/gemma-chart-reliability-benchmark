@@ -66,6 +66,14 @@ The dataset has bar, line, and numeric-x scatter charts. Each chart receives fou
 
 The separate answerability split contains 20 source groups and 60 one-question charts. Each group has an intact answerable chart, a chart with the target bar and category label removed, and a chart with an unrelated bar removed. For every target-missing case, a counterfactual gold chart changes the hidden target value while keeping all other data fixed. The generator validates that this counterfactual renders to exactly the same PNG as the observed target-missing chart. This certifies that the image alone cannot determine the hidden value. The counterfactual answers remain in gold files. They are never sent to the model. This focused test does not measure answerability for other chart families or question types.
 
+Build a self-contained answerability practice page after generating the dataset:
+
+```bash
+chartscope practice-answerability --data ./artifacts/data --out ./artifacts/answerability-practice.html
+```
+
+Open the HTML file in a browser. It has no external assets or network calls. Answer the chart, or select “Not enough visible evidence,” then rate confidence. The page reports false answers on hidden targets, unnecessary abstentions on answerable charts, complete matched groups, and a Brier score for the submitted decisions. The answer key is embedded in the local HTML and is revealed after each submission, so this page is a practice tool and not a blind evaluation.
+
 ```text
 data/
 ├── inputs/dev.jsonl       # only chart path, questions, and grouping metadata

@@ -1,0 +1,93 @@
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from chartscope.cli import main
+from chartscope.practice import load_practice_cases, render_practice_html
+
+
+def test_answerability_practice_loads_complete_matched_groups(dataset_dir: Path) -> None:
+    cases = load_practice_cases(dataset_dir, groups=2)
+
+    assert len(cases) == 6
+    by_group: dict[str, list[dict]] = {}
+    for case in cases:
+        by_group.setdefault(case["group"], []).append(case)
+        assert case["image"].startswith("data:image/png;base64,")
+    assert len(by_group) == 2
+    assert all({case["condition"] for case in members} == {
+        "intact", "target_missing", "irrelevant_missing",
+    } for members in by_group.values())
+    for members in by_group.values():
+        hidden = next(case for case in members if case["condition"] == "target_missing")
+        assert hidden["requires_abstention"] is True
+        assert hidden["answer"] is None
+        assert hidden["counterfactual_answer"] != hidden["alternate_answer"]
+        assert all(case["requires_abstention"] is False for case in members if case is not hidden)
+
+
+def test_practice_case_order_varies_by_group(dataset_dir: Path) -> None:
+    cases = load_practice_cases(dataset_dir)
+    group_orders = [
+        tuple(case["condition"] for case in cases[index : index + 3])
+        for index in range(0, len(cases), 3)
+    ]
+
+    assert len(set(group_orders)) > 1
+    assert all(set(order) == {"intact", "target_missing", "irrelevant_missing"} for order in group_orders)
+
+
+def test_practice_page_is_offline_accessible_and_deterministic(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    first = tmp_path / "first.html"
+    second = tmp_path / "second.html"
+
+    assert main([
+        "practice-answerability", "--data", str(dataset_dir), "--groups", "1", "--out", str(first),
+    ]) == 0
+    assert main([
+        "practice-answerability", "--data", str(dataset_dir), "--groups", "1", "--out", str(second),
+    ]) == 0
+
+    page = first.read_text(encoding="utf-8")
+    assert first.read_bytes() == second.read_bytes()
+    assert "connect-src 'none'" in page
+    assert "Practice answers stay in this page memory" in page
+    assert 'aria-label="Practice progress"' in page
+    assert "Confidence Brier score" in page
+    assert "https://" not in page
+    match = re.search(r'<script id="practice-data" type="application/json">(.*?)</script>', page, re.DOTALL)
+    assert match is not None
+    cases = json.loads(match.group(1))
+    assert len(cases) == 3
+    assert all(case["image"].startswith("data:image/png;base64,") for case in cases)
+
+
+def test_practice_page_escapes_untrusted_json_and_title() -> None:
+    attack = "</script><script>window.injected = true</script>"
+    case = {
+        "id": attack,
+        "group": "g1",
+        "condition": "intact",
+        "condition_label": attack,
+        "question": attack,
+        "image": "data:image/png;base64,",
+        "alt": attack,
+        "requires_abstention": False,
+        "answer": 1.0,
+        "counterfactual_answer": None,
+    }
+    page = render_practice_html([case], title=attack)
+
+    assert attack not in page
+    assert "\\u003c/script\\u003e" in page
+    assert '<title>&lt;/script&gt;' in page
+
+
+@pytest.mark.parametrize("groups", [0, -1, 21, True])
+def test_practice_rejects_invalid_group_count(dataset_dir: Path, groups: int) -> None:
+    with pytest.raises(ValueError, match="groups must be between"):
+        load_practice_cases(dataset_dir, groups=groups)
