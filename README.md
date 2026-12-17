@@ -32,7 +32,7 @@ The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/
 
 The first model run needs internet to fetch the approximately 5.15 GB checkpoint. After it is cached, inference runs locally; allow additional unified memory for the runtime. The selected 4-bit E4B model is intended to fit the 16 GB Apple Silicon laptop used to build this repo, but generation speed depends on chart count and other running apps. No OpenAI, Anthropic, Google, or AWS API key is used.
 
-See [RESULTS.md](RESULTS.md) for the full evaluation and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
+See [RESULTS.md](RESULTS.md) for the full evaluation, a paired answerability result with retained model outputs, and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
 
 ```bash
 python -m pip install -e '.[mlx,dev]'

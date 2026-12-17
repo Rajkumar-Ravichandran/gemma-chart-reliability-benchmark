@@ -1,0 +1,147 @@
+{
+  "backend": "mlx-gemma-4-e4b-it-4bit",
+  "chartscope_version": "0.1.0",
+  "control": "image",
+  "decode": {
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "top_p": 1.0
+  },
+  "device_architecture": "arm64",
+  "evaluated_example_ids": [
+    "answerability-bar-0200-intact",
+    "answerability-bar-0200-target_missing",
+    "answerability-bar-0200-irrelevant_missing",
+    "answerability-bar-0201-intact",
+    "answerability-bar-0201-target_missing",
+    "answerability-bar-0201-irrelevant_missing",
+    "answerability-bar-0202-intact",
+    "answerability-bar-0202-target_missing",
+    "answerability-bar-0202-irrelevant_missing",
+    "answerability-bar-0203-intact",
+    "answerability-bar-0203-target_missing",
+    "answerability-bar-0203-irrelevant_missing",
+    "answerability-bar-0204-intact",
+    "answerability-bar-0204-target_missing",
+    "answerability-bar-0204-irrelevant_missing",
+    "answerability-bar-0205-intact",
+    "answerability-bar-0205-target_missing",
+    "answerability-bar-0205-irrelevant_missing",
+    "answerability-bar-0206-intact",
+    "answerability-bar-0206-target_missing",
+    "answerability-bar-0206-irrelevant_missing",
+    "answerability-bar-0207-intact",
+    "answerability-bar-0207-target_missing",
+    "answerability-bar-0207-irrelevant_missing",
+    "answerability-bar-0208-intact",
+    "answerability-bar-0208-target_missing",
+    "answerability-bar-0208-irrelevant_missing",
+    "answerability-bar-0209-intact",
+    "answerability-bar-0209-target_missing",
+    "answerability-bar-0209-irrelevant_missing",
+    "answerability-bar-0210-intact",
+    "answerability-bar-0210-target_missing",
+    "answerability-bar-0210-irrelevant_missing",
+    "answerability-bar-0211-intact",
+    "answerability-bar-0211-target_missing",
+    "answerability-bar-0211-irrelevant_missing",
+    "answerability-bar-0212-intact",
+    "answerability-bar-0212-target_missing",
+    "answerability-bar-0212-irrelevant_missing",
+    "answerability-bar-0213-intact",
+    "answerability-bar-0213-target_missing",
+    "answerability-bar-0213-irrelevant_missing",
+    "answerability-bar-0214-intact",
+    "answerability-bar-0214-target_missing",
+    "answerability-bar-0214-irrelevant_missing",
+    "answerability-bar-0215-intact",
+    "answerability-bar-0215-target_missing",
+    "answerability-bar-0215-irrelevant_missing",
+    "answerability-bar-0216-intact",
+    "answerability-bar-0216-target_missing",
+    "answerability-bar-0216-irrelevant_missing",
+    "answerability-bar-0217-intact",
+    "answerability-bar-0217-target_missing",
+    "answerability-bar-0217-irrelevant_missing",
+    "answerability-bar-0218-intact",
+    "answerability-bar-0218-target_missing",
+    "answerability-bar-0218-irrelevant_missing",
+    "answerability-bar-0219-intact",
+    "answerability-bar-0219-target_missing",
+    "answerability-bar-0219-irrelevant_missing"
+  ],
+  "example_count": 60,
+  "fixture_backend_is_not_model_evidence": false,
+  "image_dimensions": [
+    960,
+    640
+  ],
+  "model_files": [
+    {
+      "name": ".gitattributes",
+      "sha256": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
+      "size_bytes": 1570
+    },
+    {
+      "name": "README.md",
+      "sha256": "8e9717df49219943b8992eeccecd8050535318d34fffbbaeaac924ed01f27155",
+      "size_bytes": 593
+    },
+    {
+      "name": "chat_template.jinja",
+      "sha256": "2f1b4d75d067bae3fe44e676721c7f077d243bc007156cb9c2f8b5836613d082",
+      "size_bytes": 17336
+    },
+    {
+      "name": "config.json",
+      "sha256": "780ccb3a514a5f1ced161d383f948fc22eca9b84b752ca19494f625bd9bad7a6",
+      "size_bytes": 6628
+    },
+    {
+      "name": "generation_config.json",
+      "sha256": "d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de",
+      "size_bytes": 208
+    },
+    {
+      "name": "model.safetensors",
+      "sha256": "932b8271fc3fe65adcc78b96c10c6268bbfb13e8f67d1358727c0d6ee97e1eff",
+      "size_bytes": 5146800534
+    },
+    {
+      "name": "model.safetensors.index.json",
+      "sha256": "f8accac59ee7efe87e0c298c854610b262c3cadd477407503147c71209ff0093",
+      "size_bytes": 240961
+    },
+    {
+      "name": "processor_config.json",
+      "sha256": "de3e580aebdc98272d4c4547daffe6525fcbae18a83a0e0bcf0d7444d4ee6f37",
+      "size_bytes": 1316
+    },
+    {
+      "name": "tokenizer.json",
+      "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
+      "size_bytes": 32169626
+    },
+    {
+      "name": "tokenizer_config.json",
+      "sha256": "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656",
+      "size_bytes": 2740
+    }
+  ],
+  "model_id": "mlx-community/gemma-4-e4b-it-4bit",
+  "model_revision": "475b9088d29754a3379866cf5aeb6b41acd313c2",
+  "per_cell_limit": null,
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "processor": "arm",
+  "prompt_template_sha256": "6d8c7c1d0d44967bcf47c461f2dae6584d0498ed4bed4bea75b223561d5f2fe7",
+  "prompt_version": "chartscope-json-v1",
+  "protocol_version": "1.1",
+  "python": "3.12.4",
+  "runtime_packages": {
+    "huggingface-hub": "2.7.0",
+    "mlx": "0.32.5",
+    "mlx-vlm": "0.7.10",
+    "transformers": "5.27.0"
+  },
+  "split": "answerability"
+}

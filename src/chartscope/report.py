@@ -163,6 +163,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             f"| Correct abstention rate | {_fmt(answerability['correct_abstention_rate'])} | {answerability['unanswerable_n']} |",
             f"| Unsupported answer rate | {_fmt(answerability['unsupported_answer_rate'])} | {answerability['unanswerable_n']} |",
             f"| Parse failure rate on unanswerable items | {_fmt(answerability['parse_failure_rate'])} | {answerability['unanswerable_n']} |",
+            f"| Complete three-case group success | {_fmt(answerability['complete_group_success_rate'])} | {answerability['complete_group_success_n']}/{answerability['complete_group_n']} |",
         ])
     calibration_bins = overall["confidence_calibration"]["bins"]
     lines.extend(["", "## Confidence calibration bins", ""])

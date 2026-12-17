@@ -163,6 +163,7 @@ def test_answerability_report_labels_abstentions_and_limits(dataset_dir: Path, t
     report = write_report(score_run(dataset_dir, run_dir), tmp_path / "answerability-report").read_text()
     assert "## Answerability and abstention" in report
     assert "Correct abstention rate | 1.000" in report
+    assert "Complete three-case group success | 0.000 | 0/20" in report
     assert "single bar lookup under target removal" in report
     assert "INSUFFICIENT" in report
 
