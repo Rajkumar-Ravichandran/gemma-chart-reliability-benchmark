@@ -8,6 +8,7 @@ from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
 from chartscope.scoring import (
     _answer_map,
+    _answerability_group_bootstrap,
     _confidence_calibration,
     _direction_alias,
     _is_correct,
@@ -132,6 +133,7 @@ def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Pa
     assert metadata["example_count"] == 60
     scored = score_run(dataset_dir, run_dir)
     metrics = scored["overall"]["answerability"]
+    bootstrap = metrics.pop("paired_group_bootstrap")
     assert metrics == {
         "answerable_n": 40,
         "answerable_accuracy": 0.0,
@@ -143,6 +145,11 @@ def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Pa
         "complete_group_success_n": 0,
         "complete_group_success_rate": 0.0,
     }
+    assert bootstrap["groups"] == 20
+    assert bootstrap["intervals_95"]["answerable_accuracy"] == [0.0, 0.0]
+    assert bootstrap["intervals_95"]["correct_abstention_rate"] == pytest.approx([0.839, 1.0], abs=0.001)
+    assert bootstrap["intervals_95"]["unsupported_answer_rate"] == pytest.approx([0.0, 0.161], abs=0.001)
+    assert bootstrap["interval_methods"]["correct_abstention_rate"] == "Wilson score interval over independent source groups"
     rows = jsonl(run_dir / "predictions.jsonl")
     row = next(item for item in rows if item["example_id"].endswith("target_missing"))
     row["raw_response"] = json.dumps({"answers": [{
@@ -152,6 +159,37 @@ def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Pa
     rescored = score_run(dataset_dir, run_dir)
     assert rescored["overall"]["answerability"]["unsupported_answer_rate"] == 0.05
     assert rescored["overall"]["answerability"]["correct_abstention_rate"] == 0.95
+
+
+def test_answerability_bootstrap_is_deterministic_and_keeps_paired_conditions() -> None:
+    groups = []
+    for group_id, success in (("a", True), ("b", False)):
+        groups.append([
+            {
+                "pair_group_id": group_id,
+                "answerability": "unanswerable" if condition == "target_missing" else "answerable",
+                "answerability_condition": condition,
+                "correct": success,
+                "parse_ok": True,
+                "abstain": condition == "target_missing" and success,
+            }
+            for condition in ("intact", "target_missing", "irrelevant_missing")
+        ])
+
+    first = _answerability_group_bootstrap(groups, draws=200, seed=17)
+    second = _answerability_group_bootstrap(groups, draws=200, seed=17)
+
+    assert first == second
+    assert first["groups"] == 2
+    assert set(first["intervals_95"]) == {
+        "answerable_accuracy",
+        "correct_abstention_rate",
+        "unsupported_answer_rate",
+        "parse_failure_rate",
+        "complete_group_success_rate",
+    }
+    assert all(0 <= bounds[0] <= bounds[1] <= 1 for bounds in first["intervals_95"].values())
+    assert _answerability_group_bootstrap(groups[:1])["intervals_95"] is None
 
 
 def test_answerability_complete_group_requires_all_three_conditions(
