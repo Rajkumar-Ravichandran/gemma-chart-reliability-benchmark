@@ -79,6 +79,7 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "connect-src 'none'" in page
     assert "Practice answers stay in this page memory" in page
     assert 'aria-label="Practice progress"' in page
+    assert 'id="step" aria-live="polite" aria-atomic="true"' in page
     assert "Confidence Brier score" in page
     assert "https://" not in page
     match = re.search(r'<script id="practice-data" type="application/json">(.*?)</script>', page, re.DOTALL)
