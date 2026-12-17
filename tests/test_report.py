@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 import pytest
 
@@ -6,6 +7,20 @@ from chartscope.cli import main
 from chartscope.inference import run_inference, run_oracle
 from chartscope.report import _chart_alt_text, write_report
 from chartscope.scoring import score_run
+
+
+def test_committed_answerability_report_gallery_links_resolve() -> None:
+    report_dir = (
+        Path(__file__).parents[1]
+        / "docs"
+        / "evaluations"
+        / "gemma4-answerability-2026-12-17"
+    )
+    report = (report_dir / "report.md").read_text()
+    image_paths = re.findall(r"!\[[^]]*\]\(([^)]+)\)", report)
+
+    assert len(image_paths) == 4
+    assert all((report_dir / path).is_file() for path in image_paths)
 
 
 def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypatch, capsys) -> None:
