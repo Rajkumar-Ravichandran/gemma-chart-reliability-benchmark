@@ -127,7 +127,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         "",
         "| Measure | Result |",
         "|---|---:|",
-        f"| Accuracy, all questions (abstentions count incorrect) | {_fmt(overall['accuracy_all'])} |",
+        f"| Accuracy, all questions (abstain correct only when required) | {_fmt(overall['accuracy_all'])} |",
         f"| Accuracy, attempted answers | {_fmt(overall['accuracy_attempted'])} |",
         f"| Valid response rate | {_fmt(overall['parse_rate'])} |",
         f"| Coverage | {_fmt(overall['coverage'])} |",
