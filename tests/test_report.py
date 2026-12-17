@@ -133,6 +133,26 @@ def test_report_refuses_unexpected_gallery_subdirectory_without_deleting_it(
     assert sentinel.read_text() == "keep"
 
 
+def test_report_preflights_gallery_before_removing_existing_images(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    gallery_dir = report_dir / "gallery"
+    gallery_dir.mkdir(parents=True)
+    existing_image = gallery_dir / "existing.png"
+    existing_image.write_bytes(b"keep")
+    nested = gallery_dir / "saved"
+    nested.mkdir()
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="unexpected subdirectory"):
+        write_report(scored, report_dir)
+
+    assert existing_image.read_bytes() == b"keep"
+
+
 def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
     dataset_dir: Path, tmp_path: Path
 ) -> None:

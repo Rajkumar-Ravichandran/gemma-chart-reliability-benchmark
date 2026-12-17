@@ -107,11 +107,16 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     if gallery_dir.exists():
         if gallery_dir.is_symlink() or not gallery_dir.is_dir():
             raise ValueError("report gallery path must be a real directory")
-        for child in gallery_dir.iterdir():
-            if child.is_file() or child.is_symlink():
-                child.unlink()
-            elif child.is_dir():
-                raise ValueError("report gallery contains an unexpected subdirectory")
+        existing_gallery_entries = list(gallery_dir.iterdir())
+        if any(child.is_dir() and not child.is_symlink() for child in existing_gallery_entries):
+            raise ValueError("report gallery contains an unexpected subdirectory")
+        if any(
+            not child.is_file() and not child.is_symlink()
+            for child in existing_gallery_entries
+        ):
+            raise ValueError("report gallery contains a non-file entry")
+        for child in existing_gallery_entries:
+            child.unlink()
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
