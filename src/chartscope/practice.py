@@ -70,7 +70,8 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
             raise ValueError(f"duplicate {condition} case in group {group_id}")
         cases[condition] = {"input": input_row, "gold": gold}
 
-    if not grouped or any(tuple(case_map) != CONDITIONS for case_map in grouped.values()):
+    expected_conditions = set(CONDITIONS)
+    if not grouped or any(set(case_map) != expected_conditions for case_map in grouped.values()):
         raise ValueError("each answerability group must contain intact, target_missing, and irrelevant_missing cases")
     if len(grouped) > MAX_GROUPS:
         raise ValueError(f"answerability data can contain at most {MAX_GROUPS} groups")
