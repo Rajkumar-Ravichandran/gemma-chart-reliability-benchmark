@@ -139,6 +139,9 @@ def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Pa
         "correct_abstention_rate": 1.0,
         "unsupported_answer_rate": 0.0,
         "parse_failure_rate": 0.0,
+        "complete_group_n": 20,
+        "complete_group_success_n": 0,
+        "complete_group_success_rate": 0.0,
     }
     rows = jsonl(run_dir / "predictions.jsonl")
     row = next(item for item in rows if item["example_id"].endswith("target_missing"))
@@ -149,6 +152,32 @@ def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Pa
     rescored = score_run(dataset_dir, run_dir)
     assert rescored["overall"]["answerability"]["unsupported_answer_rate"] == 0.05
     assert rescored["overall"]["answerability"]["correct_abstention_rate"] == 0.95
+
+
+def test_answerability_complete_group_requires_all_three_conditions(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "answerability-complete-group"
+    run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")
+    gold = {row["example_id"]: row for row in read_jsonl(dataset_dir / "gold/answerability.jsonl")}
+    records = jsonl(run_dir / "predictions.jsonl")
+    for record in records:
+        if not record["example_id"].startswith("answerability-bar-0200-"):
+            continue
+        label = gold[record["example_id"]]
+        answer = label["answers"]["read_target_value"]["answer"]
+        abstain = label["answers"]["read_target_value"].get("requires_abstention", False)
+        record["raw_response"] = json.dumps({"answers": [{
+            "id": "read_target_value", "answer": answer, "abstain": abstain, "confidence": 0.9,
+        }]})
+    (run_dir / "predictions.jsonl").write_text(
+        "".join(json.dumps(record) + "\n" for record in records)
+    )
+    result = score_run(dataset_dir, run_dir)
+    metrics = result["overall"]["answerability"]
+    assert metrics["complete_group_n"] == 20
+    assert metrics["complete_group_success_n"] == 1
+    assert metrics["complete_group_success_rate"] == 0.05
 
 
 def test_offline_fixture_runs_controls_and_scores_abstentions(dataset_dir: Path, tmp_path: Path) -> None:

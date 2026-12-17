@@ -245,6 +245,17 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     unanswerable = [row for row in rows if row.get("answerability") == "unanswerable"]
     if unanswerable:
         answerable = [row for row in rows if row.get("answerability") == "answerable"]
+        paired_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in rows:
+            condition = row.get("answerability_condition")
+            if condition:
+                paired_groups[row["pair_group_id"]].append(row)
+        required_conditions = {"intact", "target_missing", "irrelevant_missing"}
+        complete_groups = [
+            members for members in paired_groups.values()
+            if len(members) == len(required_conditions)
+            and {row["answerability_condition"] for row in members} == required_conditions
+        ]
         result["answerability"] = {
             "answerable_n": len(answerable),
             "answerable_accuracy": (
@@ -256,6 +267,15 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 row["parse_ok"] and not row["abstain"] for row in unanswerable
             ) / len(unanswerable),
             "parse_failure_rate": sum(not row["parse_ok"] for row in unanswerable) / len(unanswerable),
+            "complete_group_n": len(complete_groups),
+            "complete_group_success_n": sum(
+                all(row["correct"] for row in members) for members in complete_groups
+            ),
+            "complete_group_success_rate": (
+                sum(all(row["correct"] for row in members) for members in complete_groups)
+                / len(complete_groups)
+                if complete_groups else None
+            ),
         }
     return result
 

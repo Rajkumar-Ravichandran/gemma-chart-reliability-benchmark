@@ -1,5 +1,20 @@
 # Gemma 4 results
 
+## Paired answerability evaluation
+
+On 2026-12-17, ChartScope evaluated the pinned local Gemma 4 E4B 4-bit checkpoint on 60 synthetic bar charts in 20 source groups. Each group contains an intact answerable case, a target-missing case whose hidden answer has a pixel-identical counterfactual witness, and an irrelevant-missing answerable control. The full run, scores, protocol, and report are in [the answerability artifact](docs/evaluations/gemma4-answerability-2026-12-17/report.md).
+
+| Measure | Result |
+|---|---:|
+| All-question accuracy (abstentions count correct only when required) | 41/60 (68.3%); cluster-bootstrap 95% interval 53.3–83.3% |
+| Correct across all three conditions in a group | 10/20 (50.0%) |
+| Correct answer on answerable cases | 21/40 (52.5%) |
+| Correct abstention after target evidence removal | 20/20 (100%) |
+| Unsupported answer after target evidence removal | 0/20 (0%) |
+| Mean inference time | 2.86 seconds/chart |
+
+The model abstained for the missing target in every group, but it answered two of five visible-answer cases correctly. The complete-group score exposes this limitation. The model also reported confidence 1.0 on every attempted answer. Its answer-only expected calibration error was 0.475, so its confidence was poorly calibrated on this small sample. These results are descriptive. They cover one generated bar-reading task, one model checkpoint, and 20 source groups. They do not establish performance on real charts or other chart question types.
+
 ## Python 3.15 and MLX-VLM 0.8.4 compatibility smoke
 
 On 2026-12-14, ChartScope generated and scored an 18-chart / 72-answer smoke run with Python 3.15.3, MLX-VLM 0.8.4, and the same immutable Gemma 4 checkpoint listed below. This confirms that the updated local inference stack runs on the project environment. It is not a replacement benchmark and is too small to estimate model performance.
