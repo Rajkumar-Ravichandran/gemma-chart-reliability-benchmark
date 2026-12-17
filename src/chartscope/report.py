@@ -11,9 +11,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .dataset import resolve_dataset_image
-
-from .dataset import read_jsonl
+from .dataset import read_jsonl, resolve_dataset_image
 
 
 def _fmt(value: Any, digits: int = 3) -> str:
@@ -59,7 +57,11 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
         if not math.isfinite(scale):
             return description
         points = []
-        for label, value in zip(labels, values):
+        hidden = set(chart_spec.get("hidden_indices", []))
+        for index, (label, value) in enumerate(zip(labels, values)):
+            if index in hidden:
+                points.append(f"{_alt_text_value(label)}: hidden")
+                continue
             plotted = float(value) * scale
             if not math.isfinite(plotted):
                 return description
@@ -147,6 +149,21 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     ]
     for name, values in scored["slices"]["task_family"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} | {_fmt(values['numeric_mae'])} |")
+    answerability = overall.get("answerability")
+    if answerability:
+        lines.extend([
+            "",
+            "## Answerability and abstention",
+            "",
+            "This suite tests one bar-value lookup with intact, target-missing, and irrelevant-missing controls. A matched counterfactual chart has a different hidden target answer but the same rendered pixels. The hidden answer is stored in the gold file and is not shown to the model.",
+            "",
+            "| Measure | Result | n |",
+            "|---|---:|---:|",
+            f"| Answerable accuracy | {_fmt(answerability['answerable_accuracy'])} | {answerability['answerable_n']} |",
+            f"| Correct abstention rate | {_fmt(answerability['correct_abstention_rate'])} | {answerability['unanswerable_n']} |",
+            f"| Unsupported answer rate | {_fmt(answerability['unsupported_answer_rate'])} | {answerability['unanswerable_n']} |",
+            f"| Parse failure rate on unanswerable items | {_fmt(answerability['parse_failure_rate'])} | {answerability['unanswerable_n']} |",
+        ])
     calibration_bins = overall["confidence_calibration"]["bins"]
     lines.extend(["", "## Confidence calibration bins", ""])
     if calibration_bins:
@@ -222,13 +239,13 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                     f"![{alt_text}]({rel_image})",
                     "",
                     f"- Question: {_inline_code(row['question'])}",
-                    f"- Expected: {_inline_code(row['gold'])}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
+                    f"- Expected: {_inline_code(row.get('expected_answer', row['gold']))}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
                     "",
                 ])
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The answerability suite only tests a single bar lookup under target removal and one irrelevant-removal control. It does not cover all chart types, question types, or ambiguous evidence. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])

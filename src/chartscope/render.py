@@ -8,7 +8,6 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-
 WIDTH = 960
 HEIGHT = 640
 
@@ -46,8 +45,9 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
     scale = float(spec.get("scale_factor", 1.0))
     plotted = [value * scale for value in values]
     max_value = max(plotted)
-    step = max(1, math.ceil(max_value / 5))
-    axis_max = step * 5
+    axis_max = float(spec.get("axis_max", max(1, math.ceil(max_value / 5)) * 5))
+    if not math.isfinite(axis_max) or axis_max <= 0 or max_value > axis_max:
+        raise ValueError("axis_max must be finite, positive, and include every plotted value")
     title = {"bar": "Value by category", "line": "Values over periods", "scatter": "Relationship across observations"}[spec["chart_family"]]
     _text(draw, (WIDTH // 2, 46), title, style["fg"], title_size, "mm")
     unit_label = "Value (units ×2)" if scale != 1 else "Value (units)"
@@ -70,7 +70,12 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
 
     count = len(labels)
     xs = [left + round((right - left) * (index + 0.5) / count) for index in range(count)]
-    for x, label in zip(xs, labels):
+    hidden_indices = set(spec.get("hidden_indices", []))
+    if any(not isinstance(index, int) or index < 0 or index >= count for index in hidden_indices):
+        raise ValueError("hidden_indices must contain valid chart positions")
+    for index, (x, label) in enumerate(zip(xs, labels)):
+        if index in hidden_indices:
+            continue
         if style["rotate"]:
             label_image = Image.new("RGBA", (120, 32), (0, 0, 0, 0))
             ImageDraw.Draw(label_image).text((2, 2), label, fill=style["fg"], font=_font(label_size))
@@ -84,14 +89,21 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
     if family == "bar":
         bar_width = max(24, int((right - left) / count * 0.58))
         color = style["palette"][0]
-        for x, y in points:
+        for index, (x, y) in enumerate(points):
+            if index in hidden_indices:
+                continue
             draw.rectangle((x - bar_width // 2, y, x + bar_width // 2, bottom - 1), fill=color)
     elif family == "line":
-        draw.line(points, fill=style["palette"][0], width=5, joint="curve")
-        for x, y in points:
-            draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill=style["palette"][1], outline=style["fg"], width=1)
+        visible = [(x, y) for index, (x, y) in enumerate(points) if index not in hidden_indices]
+        if len(visible) > 1:
+            draw.line(visible, fill=style["palette"][0], width=5, joint="curve")
+        for index, (x, y) in enumerate(points):
+            if index not in hidden_indices:
+                draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill=style["palette"][1], outline=style["fg"], width=1)
     else:
-        for x, y in points:
+        for index, (x, y) in enumerate(points):
+            if index in hidden_indices:
+                continue
             draw.ellipse((x - 10, y - 10, x + 10, y + 10), fill=style["palette"][0], outline=style["fg"], width=2)
 
     path = Path(destination)
