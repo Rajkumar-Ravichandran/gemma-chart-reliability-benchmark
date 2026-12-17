@@ -6,7 +6,15 @@ import pytest
 
 from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
-from chartscope.scoring import _answer_map, _confidence_calibration, _direction_alias, _is_correct, _risk_coverage, _summary, score_run
+from chartscope.scoring import (
+    _answer_map,
+    _confidence_calibration,
+    _direction_alias,
+    _is_correct,
+    _risk_coverage,
+    _summary,
+    score_run,
+)
 
 
 def test_numeric_tolerance_and_categorical_exactness() -> None:
@@ -118,6 +126,31 @@ def test_invalid_and_partial_json_are_detected() -> None:
     assert _answer_map('{"answers":"wrong shape"}') is None
 
 
+def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "answerability-run"
+    metadata = run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")
+    assert metadata["example_count"] == 60
+    scored = score_run(dataset_dir, run_dir)
+    metrics = scored["overall"]["answerability"]
+    assert metrics == {
+        "answerable_n": 40,
+        "answerable_accuracy": 0.0,
+        "unanswerable_n": 20,
+        "correct_abstention_rate": 1.0,
+        "unsupported_answer_rate": 0.0,
+        "parse_failure_rate": 0.0,
+    }
+    rows = jsonl(run_dir / "predictions.jsonl")
+    row = next(item for item in rows if item["example_id"].endswith("target_missing"))
+    row["raw_response"] = json.dumps({"answers": [{
+        "id": "read_target_value", "answer": 42, "abstain": False, "confidence": 0.5,
+    }]})
+    (run_dir / "predictions.jsonl").write_text("".join(json.dumps(item) + "\n" for item in rows))
+    rescored = score_run(dataset_dir, run_dir)
+    assert rescored["overall"]["answerability"]["unsupported_answer_rate"] == 0.05
+    assert rescored["overall"]["answerability"]["correct_abstention_rate"] == 0.95
+
+
 def test_offline_fixture_runs_controls_and_scores_abstentions(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "fixture-run"
     metadata = run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
@@ -197,7 +230,7 @@ def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_pat
 
 @pytest.mark.parametrize("invalid_confidence", [1.01, -0.01, 10**400])
 def test_scoring_treats_invalid_confidence_as_invalid(
-    dataset_dir: Path, tmp_path: Path, invalid_confidence: float | int
+    dataset_dir: Path, tmp_path: Path, invalid_confidence: float
 ) -> None:
     run_dir = tmp_path / "invalid-confidence"
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")

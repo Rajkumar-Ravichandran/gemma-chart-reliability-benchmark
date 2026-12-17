@@ -153,6 +153,8 @@ def run_inference(
     """Run one condition and preserve raw responses and provenance."""
     if control not in {"image", "question_only", "wrong_image"}:
         raise ValueError(f"Unsupported control: {control}")
+    if split == "answerability" and control != "image":
+        raise ValueError("Answerability runs require the original image control")
     # Image resolution returns canonical absolute paths, so keep the dataset root
     # canonical too. This also makes relative paths from the documented CLI work.
     root = Path(dataset_dir).resolve(strict=True)

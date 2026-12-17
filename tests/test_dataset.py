@@ -55,6 +55,34 @@ def test_model_inputs_do_not_contain_gold_or_source_data(dataset_dir: Path) -> N
         assert gold_ids == {row["example_id"] for row in rows}
 
 
+def test_answerability_suite_has_clean_inputs_and_three_conditions(dataset_dir: Path) -> None:
+    inputs = read_jsonl(dataset_dir / "inputs/answerability.jsonl")
+    gold = read_jsonl(dataset_dir / "gold/answerability.jsonl")
+    assert len(inputs) == 60
+    assert {row["answerability_condition"] for row in gold} == {
+        "intact", "target_missing", "irrelevant_missing"
+    }
+    for source in inputs:
+        assert not ({"answers", "source_data", "chart_spec", "transformation", "counterfactual_answer"} & set(source))
+        assert len(source["questions"]) == 1
+    targets = [row for row in gold if row["answerability_condition"] == "target_missing"]
+    assert len(targets) == 20
+    assert all(row["answers"]["read_target_value"]["requires_abstention"] for row in targets)
+    assert all(row["counterfactual_answer"] != row["source_data"]["values"][2] for row in targets)
+
+
+def test_answerability_validator_rejects_a_nonidentical_counterfactual(tmp_path: Path, dataset_dir: Path) -> None:
+    copied = tmp_path / "copied"
+    shutil.copytree(dataset_dir, copied)
+    gold_path = copied / "gold/answerability.jsonl"
+    rows = read_jsonl(gold_path)
+    target = next(row for row in rows if row["answerability_condition"] == "target_missing")
+    target["counterfactual_chart_spec"]["values"][0] += 1
+    gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="changes non-target data"):
+        validate_split_isolation(copied)
+
+
 def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
     generate_dataset(first)

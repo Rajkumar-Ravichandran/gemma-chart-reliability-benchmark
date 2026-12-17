@@ -10,6 +10,7 @@ This repository contains a controlled synthetic benchmark, not evidence about pe
 - Image-only evaluation plus question-only and wrong-image negative controls.
 - Reading and reasoning metrics reported separately, with task/style slices, clustered uncertainty, abstentions, and failure examples.
 - Answer-preserving visual pairs and an answer-changing axis-scale pair test robustness and visual reliance.
+- A separate answerability suite tests whether a model abstains when target evidence is removed, with pixel-identical counterfactual witnesses and irrelevant-removal controls.
 - A local, quantized Gemma 4 vision model path for Apple Silicon; the evaluation harness itself is model-independent and runs offline.
 
 ## Quick start: offline pipeline
@@ -37,6 +38,10 @@ See [RESULTS.md](RESULTS.md) for the full evaluation and a separate compatibilit
 python -m pip install -e '.[mlx,dev]'
 chartscope generate --out ./artifacts/data
 
+# Evaluate abstention when a bar value is hidden, plus intact and irrelevant-removal controls.
+chartscope run --data ./artifacts/data --split answerability --backend mlx --out ./artifacts/run-answerability
+chartscope score --data ./artifacts/data --run ./artifacts/run-answerability --out ./artifacts/report-answerability
+
 # Smoke the model on one example in every chart-family/style cell (18 charts).
 chartscope run --data ./artifacts/data --split eval --backend mlx --per-cell 1 --out ./artifacts/run-smoke
 chartscope score --data ./artifacts/data --run ./artifacts/run-smoke --out ./artifacts/report-smoke
@@ -59,12 +64,16 @@ Question-only sends the exact questions without an image. Wrong-image pairs each
 
 The dataset has bar, line, and numeric-x scatter charts. Each chart receives four questions: numeric value lookup and maximum-position reading, plus trend direction and maximum-minus-minimum calculation. The calculation question does not identify the maximum/minimum positions. Scatter values have a generated positive or negative numeric association with noise, including non-monotonic points. Data is generated without ties; evaluation includes held-out visual style presets from the same renderer, answer-preserving appearance changes, and a clearly labeled ×2 axis-scale transformation. The evaluation split contains 360 charts and 1,440 questions across 20 independent source seeds per chart family.
 
+The separate answerability split contains 20 source groups and 60 one-question charts. Each group has an intact answerable chart, a chart with the target bar and category label removed, and a chart with an unrelated bar removed. For every target-missing case, a counterfactual gold chart changes the hidden target value while keeping all other data fixed. The generator validates that this counterfactual renders to exactly the same PNG as the observed target-missing chart. This certifies that the image alone cannot determine the hidden value. The counterfactual answers remain in gold files. They are never sent to the model. This focused test does not measure answerability for other chart families or question types.
+
 ```text
 data/
 ├── inputs/dev.jsonl       # only chart path, questions, and grouping metadata
 ├── inputs/eval.jsonl
+├── inputs/answerability.jsonl
 ├── gold/dev.jsonl         # answers and source data; never passed to the model
 ├── gold/eval.jsonl
+├── gold/answerability.jsonl
 ├── images/                # deterministic PNG charts
 └── protocol.json
 ```

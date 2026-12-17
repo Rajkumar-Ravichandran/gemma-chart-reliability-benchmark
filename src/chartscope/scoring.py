@@ -10,7 +10,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl, validate_split_isolation
+from .dataset import (
+    NUMERIC_TOLERANCE_ABS,
+    NUMERIC_TOLERANCE_REL,
+    read_jsonl,
+    validate_split_isolation,
+)
 
 CONFIDENCE_CALIBRATION_BINS = 10
 
@@ -136,7 +141,9 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 parsed_ok = False
             else:
                 confidence = confidence_value
-            if abstain:
+            if gold.get("requires_abstention"):
+                correct, error = bool(parsed_ok and abstain), None
+            elif abstain:
                 correct, error = False, None
             else:
                 correct, error = _is_correct(answer, gold)
@@ -163,6 +170,9 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 "task_family": gold["task_family"],
                 "answer_type": gold["answer_type"],
                 "gold": gold["answer"],
+                "expected_answer": "INSUFFICIENT" if gold.get("requires_abstention") else gold["answer"],
+                "answerability": label.get("answerability", "answerable"),
+                "answerability_condition": label.get("answerability_condition"),
                 "prediction": answer,
                 "parse_ok": parsed_ok,
                 "abstain": abstain,
@@ -198,7 +208,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for row in chart_records.values()
         if row["latency_seconds"] is not None
     ]
-    return {
+    result = {
         "n": n,
         "charts": len({row["example_id"] for row in rows}),
         "source_seed_clusters": len({(row["chart_family"], row["source_seed"]) for row in rows}),
@@ -232,6 +242,22 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "inference_errors": sum(bool(row["inference_error"]) for row in rows),
         "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
     }
+    unanswerable = [row for row in rows if row.get("answerability") == "unanswerable"]
+    if unanswerable:
+        answerable = [row for row in rows if row.get("answerability") == "answerable"]
+        result["answerability"] = {
+            "answerable_n": len(answerable),
+            "answerable_accuracy": (
+                sum(row["correct"] for row in answerable) / len(answerable) if answerable else None
+            ),
+            "unanswerable_n": len(unanswerable),
+            "correct_abstention_rate": sum(row["correct"] for row in unanswerable) / len(unanswerable),
+            "unsupported_answer_rate": sum(
+                row["parse_ok"] and not row["abstain"] for row in unanswerable
+            ) / len(unanswerable),
+            "parse_failure_rate": sum(not row["parse_ok"] for row in unanswerable) / len(unanswerable),
+        }
+    return result
 
 
 def _confidence_calibration(rows: list[dict[str, Any]], bins: int = CONFIDENCE_CALIBRATION_BINS) -> dict[str, Any]:

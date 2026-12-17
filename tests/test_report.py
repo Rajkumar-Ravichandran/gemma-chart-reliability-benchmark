@@ -148,6 +148,25 @@ def test_chart_alt_text_reports_actual_integer_scale() -> None:
     assert alt.endswith("Plotted values (units ×3): A: 36.")
 
 
+def test_chart_alt_text_does_not_disclose_hidden_values() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "answerability", "example_id": "chart-3"},
+        {"labels": ["A", "B", "C"], "values": [10, 91, 35], "hidden_indices": [1]},
+    )
+    assert "B: hidden" in alt
+    assert "91" not in alt
+
+
+def test_answerability_report_labels_abstentions_and_limits(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "answerability-run"
+    run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")
+    report = write_report(score_run(dataset_dir, run_dir), tmp_path / "answerability-report").read_text()
+    assert "## Answerability and abstention" in report
+    assert "Correct abstention rate | 1.000" in report
+    assert "single bar lookup under target removal" in report
+    assert "INSUFFICIENT" in report
+
+
 def test_chart_alt_text_falls_back_for_invalid_chart_values() -> None:
     row = {"chart_family": "line", "task_family": "reasoning", "example_id": "chart-2"}
     fallback = "Line chart for reasoning task (chart-2)."
