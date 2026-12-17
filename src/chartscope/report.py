@@ -6,14 +6,13 @@ import hashlib
 import html
 import json
 import math
-import os
 import re
 import shutil
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from .dataset import read_jsonl, resolve_dataset_image
+from .fileio import write_text_atomically
 
 
 def _fmt(value: Any, digits: int = 3) -> str:
@@ -109,20 +108,6 @@ def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
     if any(not child.is_file() and not child.is_symlink() for child in existing_entries):
         raise ValueError("report gallery contains a non-file entry")
     return gallery_dir, existing_entries
-
-
-def _write_text_atomically(path: Path, content: str) -> None:
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
-    temporary_path = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(content)
-        os.replace(temporary_path, path)
-    except BaseException:
-        temporary_path.unlink(missing_ok=True)
-        raise
 
 
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
@@ -301,8 +286,8 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])
     report_path = out / "report.md"
-    _write_text_atomically(out / "metrics.json", metrics_text)
-    _write_text_atomically(out / "scored_examples.jsonl", scored_examples_text)
-    _write_text_atomically(report_path, "\n".join(lines) + "\n")
+    write_text_atomically(out / "metrics.json", metrics_text)
+    write_text_atomically(out / "scored_examples.jsonl", scored_examples_text)
+    write_text_atomically(report_path, "\n".join(lines) + "\n")
     return report_path
 

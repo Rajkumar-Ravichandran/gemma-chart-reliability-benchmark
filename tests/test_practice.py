@@ -6,7 +6,11 @@ from pathlib import Path
 import pytest
 
 from chartscope.cli import main
-from chartscope.practice import load_practice_cases, render_practice_html
+from chartscope.practice import (
+    load_practice_cases,
+    render_practice_html,
+    write_practice_page,
+)
 
 
 def test_answerability_practice_loads_complete_matched_groups(dataset_dir: Path) -> None:
@@ -87,6 +91,62 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     cases = json.loads(match.group(1))
     assert len(cases) == 3
     assert all(case["image"].startswith("data:image/png;base64,") for case in cases)
+
+
+def test_practice_writer_refuses_symlink_without_changing_target(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    target = tmp_path / "private-notes.txt"
+    target.write_text("keep this file", encoding="utf-8")
+    output = tmp_path / "practice.html"
+    output.symlink_to(target)
+
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        write_practice_page(dataset_dir, output, groups=1)
+
+    assert target.read_text(encoding="utf-8") == "keep this file"
+    assert output.is_symlink()
+
+
+def test_practice_writer_rejects_directory_destination(dataset_dir: Path, tmp_path: Path) -> None:
+    output = tmp_path / "practice.html"
+    output.mkdir()
+    sentinel = output / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must be a regular file"):
+        write_practice_page(dataset_dir, output, groups=1)
+
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
+def test_practice_writer_refuses_to_overwrite_dataset_files(dataset_dir: Path) -> None:
+    output = dataset_dir / "inputs" / "answerability.jsonl"
+    original = output.read_bytes()
+
+    with pytest.raises(ValueError, match="outside the dataset directory"):
+        write_practice_page(dataset_dir, output, groups=1)
+
+    assert output.read_bytes() == original
+
+
+def test_practice_writer_preserves_existing_file_when_atomic_replace_fails(
+    dataset_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from chartscope import fileio
+
+    output = tmp_path / "practice.html"
+    output.write_text("keep old artifact", encoding="utf-8")
+
+    def fail_replace(*_args: object) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(fileio.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        write_practice_page(dataset_dir, output, groups=1)
+
+    assert output.read_text(encoding="utf-8") == "keep old artifact"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["practice.html"]
 
 
 def test_practice_page_escapes_untrusted_json_and_title() -> None:

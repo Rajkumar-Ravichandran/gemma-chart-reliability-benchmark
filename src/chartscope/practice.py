@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import read_jsonl, resolve_dataset_image
+from .fileio import write_text_atomically
 
 CONDITIONS = ("intact", "target_missing", "irrelevant_missing")
 CONDITION_LABELS = {
@@ -314,8 +315,15 @@ main {{ padding:22px 0 56px; }} .topline {{ display:flex; align-items:center; ju
 
 def write_practice_page(data_dir: str | Path, output: str | Path, groups: int = MAX_GROUPS) -> Path:
     """Write the self-contained exercise and return its path."""
-    cases = load_practice_cases(data_dir, groups)
+    data_root = Path(data_dir).resolve(strict=True)
     destination = Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(render_practice_html(cases), encoding="utf-8", newline="\n")
+    if destination.is_symlink():
+        raise ValueError("practice output path must not be a symlink")
+    if destination.exists() and not destination.is_file():
+        raise ValueError("practice output path must be a regular file")
+    if destination.resolve().is_relative_to(data_root):
+        raise ValueError("practice output path must be outside the dataset directory")
+    cases = load_practice_cases(data_dir, groups)
+    write_text_atomically(destination, render_practice_html(cases))
     return destination
