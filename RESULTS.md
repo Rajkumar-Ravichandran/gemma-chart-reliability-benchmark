@@ -24,6 +24,8 @@ ChartScope evaluated `mlx-community/gemma-4-e4b-it-4bit` at immutable Hugging Fa
 | Mean inference time | 5.21 s/chart |
 | Independent source seed clusters | 60 |
 
+The retained per-question scores also show confidence risk-coverage area **0.666** across 1,431 attempted answers with valid confidence, with base error risk **0.669**. Coverage here is relative to those 1,431 answers. Lower area indicates better error ranking. The small difference from base risk indicates little useful ranking in this run. These values come from the retained scored examples and are a secondary analysis of the same run, not a new model evaluation. Confidence is self-reported, and the metric does not prove that a deployment abstention policy will work.
+
 Reasoning is a clear weakness under this protocol. Numeric difference and trend questions account for much of the error; the deterministic error gallery in the generated report gives inspectable examples. The interval resamples source-seed clusters conditional on the six tested style presets. Those presets are held-out settings of one renderer, not independent chart templates.
 
 ## Visual-reliance controls

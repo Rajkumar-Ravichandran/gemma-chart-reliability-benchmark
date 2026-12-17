@@ -6,7 +6,7 @@ import pytest
 
 from chartscope.dataset import read_jsonl
 from chartscope.inference import run_inference, run_oracle
-from chartscope.scoring import _answer_map, _confidence_calibration, _direction_alias, _is_correct, _summary, score_run
+from chartscope.scoring import _answer_map, _confidence_calibration, _direction_alias, _is_correct, _risk_coverage, _summary, score_run
 
 
 def test_numeric_tolerance_and_categorical_exactness() -> None:
@@ -64,6 +64,47 @@ def test_confidence_calibration_is_unavailable_without_valid_confidence() -> Non
     assert _confidence_calibration([])["expected_calibration_error"] is None
     with pytest.raises(ValueError, match="bin count must be positive"):
         _confidence_calibration([], bins=0)
+
+
+def test_risk_coverage_ranks_answers_by_confidence_and_keeps_ties_together() -> None:
+    result = _risk_coverage([
+        {"confidence": 0.9, "correct": True},
+        {"confidence": 0.9, "correct": False},
+        {"confidence": 0.2, "correct": True},
+        {"confidence": 0.1, "correct": False},
+    ])
+
+    assert result["n"] == 4
+    assert result["base_risk"] == 0.5
+    assert result["area_under_risk_coverage"] == pytest.approx(11 / 24)
+    assert result["points"] == [
+        {"coverage": 0.0, "risk": 0.0, "minimum_confidence": None},
+        {"coverage": 0.5, "risk": 0.5, "minimum_confidence": 0.9},
+        {"coverage": 0.75, "risk": pytest.approx(1 / 3), "minimum_confidence": 0.2},
+        {"coverage": 1.0, "risk": 0.5, "minimum_confidence": 0.1},
+    ]
+
+
+def test_risk_coverage_is_unavailable_without_confident_attempts() -> None:
+    result = _risk_coverage([])
+    assert result["n"] == 0
+    assert result["base_risk"] is None
+    assert result["area_under_risk_coverage"] is None
+    assert result["points"] == []
+
+
+def test_primary_evaluation_confidence_metric_recomputes_from_saved_scores() -> None:
+    path = Path("artifacts/model-eval-report/scored_examples.jsonl")
+    if not path.exists():
+        pytest.skip("primary evaluation artifact is not present in this checkout")
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    attempted = [row for row in rows if not row["abstain"] and row["confidence"] is not None]
+
+    result = _risk_coverage(attempted)
+
+    assert result["n"] == 1431
+    assert result["base_risk"] == pytest.approx(0.6687631027253669)
+    assert result["area_under_risk_coverage"] == pytest.approx(0.6660233383579025)
 
 
 def test_unrepresentably_large_integer_answer_is_incorrect_without_crashing() -> None:
