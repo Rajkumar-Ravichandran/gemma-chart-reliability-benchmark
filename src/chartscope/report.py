@@ -91,6 +91,8 @@ def _alt_text_value(value: Any) -> str:
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if out.is_symlink() or not out.is_dir():
+        raise ValueError("report output path must be a real directory")
     rows = scored["rows"]
     metrics = {key: value for key, value in scored.items() if key not in {"rows", "dataset_dir"}}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -103,7 +105,13 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     gold_by_id = {item["example_id"]: item for item in read_jsonl(gold_path)}
     gallery_dir = out / "gallery"
     if gallery_dir.exists():
-        shutil.rmtree(gallery_dir)
+        if gallery_dir.is_symlink() or not gallery_dir.is_dir():
+            raise ValueError("report gallery path must be a real directory")
+        for child in gallery_dir.iterdir():
+            if child.is_file() or child.is_symlink():
+                child.unlink()
+            elif child.is_dir():
+                raise ValueError("report gallery contains an unexpected subdirectory")
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"

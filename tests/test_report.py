@@ -78,6 +78,61 @@ def test_rerunning_report_removes_stale_gallery_images(
     assert list(gallery_dir.glob("*.png")) == []
 
 
+def test_report_refuses_gallery_symlink_without_deleting_target(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    sentinel = outside_dir / "keep.txt"
+    sentinel.write_text("keep")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    report_dir.mkdir()
+    (report_dir / "gallery").symlink_to(outside_dir, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="real directory"):
+        write_report(scored, report_dir)
+
+    assert sentinel.read_text() == "keep"
+
+
+def test_report_refuses_output_symlink_without_writing_to_target(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report-link"
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    report_dir.symlink_to(outside_dir, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="output path must be a real directory"):
+        write_report(scored, report_dir)
+
+    assert list(outside_dir.iterdir()) == []
+
+
+def test_report_refuses_unexpected_gallery_subdirectory_without_deleting_it(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    nested = report_dir / "gallery" / "saved"
+    nested.mkdir(parents=True)
+    sentinel = nested / "keep.txt"
+    sentinel.write_text("keep")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="unexpected subdirectory"):
+        write_report(scored, report_dir)
+
+    assert sentinel.read_text() == "keep"
+
+
 def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
     dataset_dir: Path, tmp_path: Path
 ) -> None:
