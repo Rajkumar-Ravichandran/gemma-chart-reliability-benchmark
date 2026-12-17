@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import read_jsonl, resolve_dataset_image
+from .fileio import write_text_atomically
 
 
 def _fmt(value: Any, digits: int = 3) -> str:
@@ -88,22 +89,45 @@ def _alt_text_value(value: Any) -> str:
     return html.escape(" ".join(str(value).split()), quote=False)
 
 
+def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
+    for name in ("metrics.json", "scored_examples.jsonl", "report.md"):
+        target = out / name
+        if target.is_symlink():
+            raise ValueError(f"report output file must not be a symlink: {name}")
+        if target.exists() and not target.is_file():
+            raise ValueError(f"report output path must be a regular file: {name}")
+
+    gallery_dir = out / "gallery"
+    if not gallery_dir.exists() and not gallery_dir.is_symlink():
+        return gallery_dir, []
+    if gallery_dir.is_symlink() or not gallery_dir.is_dir():
+        raise ValueError("report gallery path must be a real directory")
+    existing_entries = list(gallery_dir.iterdir())
+    if any(child.is_dir() and not child.is_symlink() for child in existing_entries):
+        raise ValueError("report gallery contains an unexpected subdirectory")
+    if any(not child.is_file() and not child.is_symlink() for child in existing_entries):
+        raise ValueError("report gallery contains a non-file entry")
+    return gallery_dir, existing_entries
+
+
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if out.is_symlink() or not out.is_dir():
+        raise ValueError("report output path must be a real directory")
+    gallery_dir, existing_gallery_entries = _preflight_report_outputs(out)
     rows = scored["rows"]
     metrics = {key: value for key, value in scored.items() if key not in {"rows", "dataset_dir"}}
-    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    with (out / "scored_examples.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
-        for row in rows:
-            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
+    metrics_text = json.dumps(metrics, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    scored_examples_text = "".join(
+        json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows
+    )
 
     overall = scored["overall"]
     gold_path = Path(scored["dataset_dir"]) / "gold" / f"{scored['run']['split']}.jsonl"
     gold_by_id = {item["example_id"]: item for item in read_jsonl(gold_path)}
-    gallery_dir = out / "gallery"
-    if gallery_dir.exists():
-        shutil.rmtree(gallery_dir)
+    for child in existing_gallery_entries:
+        child.unlink()
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
@@ -262,6 +286,8 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])
     report_path = out / "report.md"
-    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text_atomically(out / "metrics.json", metrics_text)
+    write_text_atomically(out / "scored_examples.jsonl", scored_examples_text)
+    write_text_atomically(report_path, "\n".join(lines) + "\n")
     return report_path
 

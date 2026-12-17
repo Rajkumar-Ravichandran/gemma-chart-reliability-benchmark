@@ -78,6 +78,108 @@ def test_rerunning_report_removes_stale_gallery_images(
     assert list(gallery_dir.glob("*.png")) == []
 
 
+def test_report_refuses_gallery_symlink_without_deleting_target(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    sentinel = outside_dir / "keep.txt"
+    sentinel.write_text("keep")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    report_dir.mkdir()
+    (report_dir / "gallery").symlink_to(outside_dir, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="real directory"):
+        write_report(scored, report_dir)
+
+    assert sentinel.read_text() == "keep"
+
+
+def test_report_refuses_output_symlink_without_writing_to_target(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report-link"
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    report_dir.symlink_to(outside_dir, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="output path must be a real directory"):
+        write_report(scored, report_dir)
+
+    assert list(outside_dir.iterdir()) == []
+
+
+def test_report_refuses_unexpected_gallery_subdirectory_without_deleting_it(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    nested = report_dir / "gallery" / "saved"
+    nested.mkdir(parents=True)
+    sentinel = nested / "keep.txt"
+    sentinel.write_text("keep")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="unexpected subdirectory"):
+        write_report(scored, report_dir)
+
+    assert sentinel.read_text() == "keep"
+
+
+def test_report_preflights_gallery_before_removing_existing_images(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    gallery_dir = report_dir / "gallery"
+    gallery_dir.mkdir(parents=True)
+    existing_image = gallery_dir / "existing.png"
+    existing_image.write_bytes(b"keep")
+    existing_outputs = {
+        name: report_dir / name
+        for name in ("metrics.json", "scored_examples.jsonl", "report.md")
+    }
+    for path in existing_outputs.values():
+        path.write_text(f"keep {path.name}")
+    nested = gallery_dir / "saved"
+    nested.mkdir()
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="unexpected subdirectory"):
+        write_report(scored, report_dir)
+
+    assert existing_image.read_bytes() == b"keep"
+    assert all(path.read_text() == f"keep {path.name}" for path in existing_outputs.values())
+
+
+@pytest.mark.parametrize("name", ["metrics.json", "scored_examples.jsonl", "report.md"])
+def test_report_refuses_symlinked_output_files_before_writing(
+    dataset_dir: Path, tmp_path: Path, name: str
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    outside_file = tmp_path / "outside.txt"
+    outside_file.write_text("keep")
+    report_dir.mkdir()
+    (report_dir / name).symlink_to(outside_file)
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        write_report(scored, report_dir)
+
+    assert outside_file.read_text() == "keep"
+    assert sorted(path.name for path in report_dir.iterdir()) == [name]
+
+
 def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
     dataset_dir: Path, tmp_path: Path
 ) -> None:
