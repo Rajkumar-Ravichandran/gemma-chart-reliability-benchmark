@@ -188,6 +188,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
     confidence_rows = [row for row in attempted if row["confidence"] is not None]
     confidence_calibration = _confidence_calibration(confidence_rows)
+    confidence_risk_coverage = _risk_coverage(confidence_rows)
     scatter_direction_rows = [
         row for row in rows if row.get("scatter_direction_alias_correct") is not None
     ]
@@ -227,6 +228,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "confidence_brier_answered": sum((row["confidence"] - float(row["correct"])) ** 2 for row in confidence_rows) / len(confidence_rows) if confidence_rows else None,
         "confidence_answered_n": len(confidence_rows),
         "confidence_calibration": confidence_calibration,
+        "confidence_risk_coverage": confidence_risk_coverage,
         "inference_errors": sum(bool(row["inference_error"]) for row in rows),
         "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
     }
@@ -264,6 +266,61 @@ def _confidence_calibration(rows: list[dict[str, Any]], bins: int = CONFIDENCE_C
         "expected_calibration_error": weighted_gap if total else None,
         "n": total,
         "bins": calibration_bins,
+    }
+
+
+def _risk_coverage(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Measure selective error as lower-confidence attempted answers are removed.
+
+    Equal-confidence answers enter the curve together. Coverage is relative to
+    attempted answers with valid confidence, not to all benchmark questions.
+    The normalized area uses right-endpoint risk over coverage increments.
+    """
+    eligible = [
+        row for row in rows
+        if row.get("confidence") is not None
+        and math.isfinite(row["confidence"])
+        and 0 <= row["confidence"] <= 1
+    ]
+    if not eligible:
+        return {
+            "method": "descending-confidence selective risk; equal-confidence groups kept together",
+            "n": 0,
+            "base_risk": None,
+            "area_under_risk_coverage": None,
+            "points": [],
+        }
+
+    grouped: dict[float, list[dict[str, Any]]] = defaultdict(list)
+    for row in eligible:
+        grouped[row["confidence"]].append(row)
+
+    n = len(eligible)
+    selected = 0
+    errors = 0
+    area = 0.0
+    previous_coverage = 0.0
+    points = [{"coverage": 0.0, "risk": 0.0, "minimum_confidence": None}]
+    for confidence in sorted(grouped, reverse=True):
+        members = grouped[confidence]
+        selected += len(members)
+        errors += sum(not bool(row["correct"]) for row in members)
+        coverage = selected / n
+        risk = errors / selected
+        area += (coverage - previous_coverage) * risk
+        points.append({
+            "coverage": coverage,
+            "risk": risk,
+            "minimum_confidence": confidence,
+        })
+        previous_coverage = coverage
+
+    return {
+        "method": "descending-confidence selective risk; equal-confidence groups kept together",
+        "n": n,
+        "base_risk": errors / n,
+        "area_under_risk_coverage": area,
+        "points": points,
     }
 
 

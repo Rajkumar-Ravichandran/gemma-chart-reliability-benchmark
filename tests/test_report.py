@@ -15,6 +15,8 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "not evidence about Gemma 4" in report
     assert "cluster-bootstrap" in report
     assert "Confidence expected calibration error" in report
+    assert "Confidence risk-coverage area" in report
+    assert "## Confidence risk-coverage" in report
     assert "depends on the bin count and sample size" in report
     assert (report_path.parent / "gallery").is_dir()
     gallery_alts = [
@@ -84,6 +86,8 @@ def test_report_renders_confidence_bins_with_oracle_warning(dataset_dir: Path, t
     assert "source-data oracle reads gold answers and is an upper bound only" in report
     assert "## Confidence calibration bins" in report
     assert "| [0.900, 1.000] | 1440 | 1.000 | 1.000 |" in report
+    assert "## Confidence risk-coverage" in report
+    assert "| 1.000 | 1.000 | 0.000 |" in report
 
 
 def test_chart_alt_text_reports_default_scale_and_units() -> None:

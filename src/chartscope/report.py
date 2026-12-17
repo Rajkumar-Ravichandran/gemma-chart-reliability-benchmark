@@ -124,6 +124,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| Numeric MAE | {_fmt(overall['numeric_mae'])} (n={overall['numeric_n']}) |",
         f"| Confidence Brier score (attempted answers only) | {_fmt(overall['confidence_brier_answered'])} (n={overall['confidence_answered_n']}) |",
         f"| Confidence expected calibration error (10 equal-width bins; attempted answers) | {_fmt(overall['confidence_calibration']['expected_calibration_error'])} (n={overall['confidence_calibration']['n']}) |",
+        f"| Confidence risk-coverage area (attempted answers; lower is better) | {_fmt(overall['confidence_risk_coverage']['area_under_risk_coverage'])} (n={overall['confidence_risk_coverage']['n']}; base risk={_fmt(overall['confidence_risk_coverage']['base_risk'])}) |",
         f"| Mean inference latency | {_fmt(overall['mean_latency_seconds'])} seconds/chart |",
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
         f"| Independent source seed clusters | {overall['source_seed_clusters']} |",
@@ -161,6 +162,20 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                 f"| [{_fmt(item['lower_bound'])}, {_fmt(item['upper_bound'])}{upper} | {item['n']} | "
                 f"{_fmt(item['mean_confidence'])} | {_fmt(item['accuracy'])} |"
             )
+    else:
+        lines.append("No attempted answers have valid confidence values.")
+    risk_coverage = overall["confidence_risk_coverage"]
+    lines.extend(["", "## Confidence risk-coverage", ""])
+    if risk_coverage["points"]:
+        lines.extend([
+            "Answers are ranked by reported confidence. Equal-confidence answers enter together. Coverage is relative to attempted answers with valid confidence and is separate from benchmark-wide answer coverage. Error risk is the fraction of incorrect answers retained. Area uses right-endpoint risk over each coverage increment; lower values indicate that confidence ranks errors later.",
+            "",
+            "| Confidence threshold | Coverage | Error risk |",
+            "|---:|---:|---:|",
+        ])
+        for point in risk_coverage["points"]:
+            confidence = "—" if point["minimum_confidence"] is None else _fmt(point["minimum_confidence"])
+            lines.append(f"| {confidence} | {_fmt(point['coverage'])} | {_fmt(point['risk'])} |")
     else:
         lines.append("No attempted answers have valid confidence values.")
     lines.extend(["", "## Chart-family and style slices", "", "### Chart family", "", "| Family | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
@@ -213,7 +228,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. Confidence is self-reported; Brier score and expected calibration error are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])
