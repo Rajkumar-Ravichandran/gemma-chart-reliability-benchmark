@@ -142,6 +142,12 @@ def test_report_preflights_gallery_before_removing_existing_images(
     gallery_dir.mkdir(parents=True)
     existing_image = gallery_dir / "existing.png"
     existing_image.write_bytes(b"keep")
+    existing_outputs = {
+        name: report_dir / name
+        for name in ("metrics.json", "scored_examples.jsonl", "report.md")
+    }
+    for path in existing_outputs.values():
+        path.write_text(f"keep {path.name}")
     nested = gallery_dir / "saved"
     nested.mkdir()
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
@@ -151,6 +157,27 @@ def test_report_preflights_gallery_before_removing_existing_images(
         write_report(scored, report_dir)
 
     assert existing_image.read_bytes() == b"keep"
+    assert all(path.read_text() == f"keep {path.name}" for path in existing_outputs.values())
+
+
+@pytest.mark.parametrize("name", ["metrics.json", "scored_examples.jsonl", "report.md"])
+def test_report_refuses_symlinked_output_files_before_writing(
+    dataset_dir: Path, tmp_path: Path, name: str
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    outside_file = tmp_path / "outside.txt"
+    outside_file.write_text("keep")
+    report_dir.mkdir()
+    (report_dir / name).symlink_to(outside_file)
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        write_report(scored, report_dir)
+
+    assert outside_file.read_text() == "keep"
+    assert sorted(path.name for path in report_dir.iterdir()) == [name]
 
 
 def test_gallery_filename_cannot_escape_gallery_for_malformed_example_id(
