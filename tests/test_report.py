@@ -44,6 +44,7 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "cluster-bootstrap" in report
     assert "Confidence expected calibration error" in report
     assert "Confidence risk-coverage area" in report
+    assert "Accuracy, all questions (abstain correct only when required)" in report
     assert "## Confidence risk-coverage" in report
     assert "depends on the bin count and sample size" in report
     assert (report_path.parent / "gallery").is_dir()

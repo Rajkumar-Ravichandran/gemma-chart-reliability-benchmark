@@ -12,7 +12,7 @@
 
 | Measure | Result |
 |---|---:|
-| Accuracy, all questions (abstentions count incorrect) | 0.683 |
+| Accuracy, all questions (abstain correct only when required) | 0.683 |
 | Accuracy, attempted answers | 0.525 |
 | Valid response rate | 1.000 |
 | Coverage | 0.667 |
