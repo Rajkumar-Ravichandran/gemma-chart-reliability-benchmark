@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import math
 import re
@@ -41,9 +42,10 @@ def _gallery_filename(example_id: Any) -> str:
 
 
 def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> str:
-    family = str(row.get("chart_family", "unknown")).replace("_", " ")
-    task = str(row.get("task_family", "unknown")).replace("_", " ")
-    description = f"{family.capitalize()} chart for {task} task ({row.get('example_id', 'unknown')})."
+    family = _alt_text_value(row.get("chart_family", "unknown")).replace("_", " ")
+    task = _alt_text_value(row.get("task_family", "unknown")).replace("_", " ")
+    example_id = _alt_text_value(row.get("example_id", "unknown"))
+    description = f"{family.capitalize()} chart for {task} task ({example_id})."
     if not isinstance(chart_spec, dict):
         return description
 
@@ -62,12 +64,17 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
             if not math.isfinite(plotted):
                 return description
             formatted = str(int(plotted)) if plotted.is_integer() else format(plotted, ".12g")
-            points.append(f"{label}: {formatted}")
+            points.append(f"{_alt_text_value(label)}: {formatted}")
     except (TypeError, ValueError, OverflowError):
         return description
     scale_label = format(scale, ".12g")
     unit_label = f"units ×{scale_label}" if scale != 1 else "units"
     return f"{description} Plotted values ({unit_label}): {', '.join(points)}."
+
+
+def _alt_text_value(value: Any) -> str:
+    """Collapse untrusted labels to one line and keep raw HTML out of Markdown."""
+    return html.escape(" ".join(str(value).split()), quote=False)
 
 
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
@@ -199,7 +206,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
                     "",
                     f"![{alt_text}]({rel_image})",
                     "",
-                    f"- Question: {row['question']}",
+                    f"- Question: {_inline_code(row['question'])}",
                     f"- Expected: {_inline_code(row['gold'])}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
                     "",
                 ])
