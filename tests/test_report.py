@@ -2,9 +2,22 @@ from pathlib import Path
 
 import pytest
 
+from chartscope.cli import main
 from chartscope.inference import run_inference, run_oracle
 from chartscope.report import _chart_alt_text, write_report
 from chartscope.scoring import score_run
+
+
+def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["demo", "--out", "./artifacts/offline-demo"]) == 0
+
+    output = tmp_path / "artifacts" / "offline-demo" / "report-fixture"
+    assert (output / "report.md").is_file()
+    assert (output / "metrics.json").is_file()
+    assert (output / "gallery").is_dir()
+    assert "Fixture results are pipeline checks" in capsys.readouterr().out
 
 
 def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_path: Path) -> None:

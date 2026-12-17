@@ -154,7 +154,9 @@ def run_inference(
     """Run one condition and preserve raw responses and provenance."""
     if control not in {"image", "question_only", "wrong_image"}:
         raise ValueError(f"Unsupported control: {control}")
-    root = Path(dataset_dir)
+    # Image resolution returns canonical absolute paths, so keep the dataset root
+    # canonical too. This also makes relative paths from the documented CLI work.
+    root = Path(dataset_dir).resolve(strict=True)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     all_rows = read_jsonl(root / "inputs" / f"{split}.jsonl")
