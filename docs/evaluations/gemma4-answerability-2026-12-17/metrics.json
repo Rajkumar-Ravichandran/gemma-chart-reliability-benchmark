@@ -23,6 +23,40 @@
       "complete_group_success_n": 10,
       "complete_group_success_rate": 0.5,
       "correct_abstention_rate": 1.0,
+      "paired_group_bootstrap": {
+        "draws": 1000,
+        "groups": 20,
+        "interval_methods": {
+          "answerable_accuracy": "paired-group percentile bootstrap",
+          "complete_group_success_rate": "Wilson score interval over independent source groups",
+          "correct_abstention_rate": "Wilson score interval over independent source groups",
+          "parse_failure_rate": "Wilson score interval over independent source groups",
+          "unsupported_answer_rate": "Wilson score interval over independent source groups"
+        },
+        "intervals_95": {
+          "answerable_accuracy": [
+            0.3,
+            0.75
+          ],
+          "complete_group_success_rate": [
+            0.2992980081982123,
+            0.7007019918017877
+          ],
+          "correct_abstention_rate": [
+            0.8388748419471806,
+            1.0
+          ],
+          "parse_failure_rate": [
+            0.0,
+            0.16112515805281938
+          ],
+          "unsupported_answer_rate": [
+            0.0,
+            0.16112515805281938
+          ]
+        },
+        "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates"
+      },
       "parse_failure_rate": 0.0,
       "unanswerable_n": 20,
       "unsupported_answer_rate": 0.0
@@ -244,6 +278,40 @@
           "complete_group_success_n": 10,
           "complete_group_success_rate": 0.5,
           "correct_abstention_rate": 1.0,
+          "paired_group_bootstrap": {
+            "draws": 1000,
+            "groups": 20,
+            "interval_methods": {
+              "answerable_accuracy": "paired-group percentile bootstrap",
+              "complete_group_success_rate": "Wilson score interval over independent source groups",
+              "correct_abstention_rate": "Wilson score interval over independent source groups",
+              "parse_failure_rate": "Wilson score interval over independent source groups",
+              "unsupported_answer_rate": "Wilson score interval over independent source groups"
+            },
+            "intervals_95": {
+              "answerable_accuracy": [
+                0.3,
+                0.75
+              ],
+              "complete_group_success_rate": [
+                0.2992980081982123,
+                0.7007019918017877
+              ],
+              "correct_abstention_rate": [
+                0.8388748419471806,
+                1.0
+              ],
+              "parse_failure_rate": [
+                0.0,
+                0.16112515805281938
+              ],
+              "unsupported_answer_rate": [
+                0.0,
+                0.16112515805281938
+              ]
+            },
+            "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates"
+          },
           "parse_failure_rate": 0.0,
           "unanswerable_n": 20,
           "unsupported_answer_rate": 0.0
@@ -312,6 +380,40 @@
           "complete_group_success_n": 10,
           "complete_group_success_rate": 0.5,
           "correct_abstention_rate": 1.0,
+          "paired_group_bootstrap": {
+            "draws": 1000,
+            "groups": 20,
+            "interval_methods": {
+              "answerable_accuracy": "paired-group percentile bootstrap",
+              "complete_group_success_rate": "Wilson score interval over independent source groups",
+              "correct_abstention_rate": "Wilson score interval over independent source groups",
+              "parse_failure_rate": "Wilson score interval over independent source groups",
+              "unsupported_answer_rate": "Wilson score interval over independent source groups"
+            },
+            "intervals_95": {
+              "answerable_accuracy": [
+                0.3,
+                0.75
+              ],
+              "complete_group_success_rate": [
+                0.2992980081982123,
+                0.7007019918017877
+              ],
+              "correct_abstention_rate": [
+                0.8388748419471806,
+                1.0
+              ],
+              "parse_failure_rate": [
+                0.0,
+                0.16112515805281938
+              ],
+              "unsupported_answer_rate": [
+                0.0,
+                0.16112515805281938
+              ]
+            },
+            "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates"
+          },
           "parse_failure_rate": 0.0,
           "unanswerable_n": 20,
           "unsupported_answer_rate": 0.0
@@ -490,6 +592,13 @@
           "complete_group_success_n": 0,
           "complete_group_success_rate": null,
           "correct_abstention_rate": 1.0,
+          "paired_group_bootstrap": {
+            "draws": 1000,
+            "groups": 0,
+            "intervals_95": null,
+            "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates",
+            "reason": "at least two complete paired groups are required"
+          },
           "parse_failure_rate": 0.0,
           "unanswerable_n": 20,
           "unsupported_answer_rate": 0.0
@@ -539,6 +648,40 @@
           "complete_group_success_n": 10,
           "complete_group_success_rate": 0.5,
           "correct_abstention_rate": 1.0,
+          "paired_group_bootstrap": {
+            "draws": 1000,
+            "groups": 20,
+            "interval_methods": {
+              "answerable_accuracy": "paired-group percentile bootstrap",
+              "complete_group_success_rate": "Wilson score interval over independent source groups",
+              "correct_abstention_rate": "Wilson score interval over independent source groups",
+              "parse_failure_rate": "Wilson score interval over independent source groups",
+              "unsupported_answer_rate": "Wilson score interval over independent source groups"
+            },
+            "intervals_95": {
+              "answerable_accuracy": [
+                0.3,
+                0.75
+              ],
+              "complete_group_success_rate": [
+                0.2992980081982123,
+                0.7007019918017877
+              ],
+              "correct_abstention_rate": [
+                0.8388748419471806,
+                1.0
+              ],
+              "parse_failure_rate": [
+                0.0,
+                0.16112515805281938
+              ],
+              "unsupported_answer_rate": [
+                0.0,
+                0.16112515805281938
+              ]
+            },
+            "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates"
+          },
           "parse_failure_rate": 0.0,
           "unanswerable_n": 20,
           "unsupported_answer_rate": 0.0
@@ -662,6 +805,13 @@
           "complete_group_success_n": 0,
           "complete_group_success_rate": null,
           "correct_abstention_rate": 1.0,
+          "paired_group_bootstrap": {
+            "draws": 1000,
+            "groups": 0,
+            "intervals_95": null,
+            "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates",
+            "reason": "at least two complete paired groups are required"
+          },
           "parse_failure_rate": 0.0,
           "unanswerable_n": 20,
           "unsupported_answer_rate": 0.0

@@ -22,6 +22,15 @@ def _fmt(value: Any, digits: int = 3) -> str:
     return str(value)
 
 
+def _fmt_paired_ci(answerability: dict[str, Any], metric: str) -> str:
+    bootstrap = answerability.get("paired_group_bootstrap", {})
+    intervals = bootstrap.get("intervals_95") or {}
+    interval = intervals.get(metric)
+    if not interval:
+        return "not estimable"
+    return f"[{_fmt(interval[0])}, {_fmt(interval[1])}]"
+
+
 def _inline_code(value: Any) -> str:
     """Render untrusted text in a code span without letting it close the span."""
     text = re.sub(r"[\r\n\t]+", " ", str(value))
@@ -157,13 +166,15 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             "",
             "This suite tests one bar-value lookup with intact, target-missing, and irrelevant-missing controls. A matched counterfactual chart has a different hidden target answer but the same rendered pixels. The hidden answer is stored in the gold file and is not shown to the model.",
             "",
-            "| Measure | Result | n |",
-            "|---|---:|---:|",
-            f"| Answerable accuracy | {_fmt(answerability['answerable_accuracy'])} | {answerability['answerable_n']} |",
-            f"| Correct abstention rate | {_fmt(answerability['correct_abstention_rate'])} | {answerability['unanswerable_n']} |",
-            f"| Unsupported answer rate | {_fmt(answerability['unsupported_answer_rate'])} | {answerability['unanswerable_n']} |",
-            f"| Parse failure rate on unanswerable items | {_fmt(answerability['parse_failure_rate'])} | {answerability['unanswerable_n']} |",
-            f"| Complete three-case group success | {_fmt(answerability['complete_group_success_rate'])} | {answerability['complete_group_success_n']}/{answerability['complete_group_n']} |",
+            "Answerable accuracy uses a percentile bootstrap that resamples complete source groups. Wilson score intervals cover the binary group-level rates and avoid a zero-width interval when all groups share the same outcome. They describe sampling uncertainty for this synthetic benchmark and do not extend to other charts or models.",
+            "",
+            "| Measure | Estimate | 95% interval | n |",
+            "|---|---:|---:|---:|",
+            f"| Answerable accuracy | {_fmt(answerability['answerable_accuracy'])} | {_fmt_paired_ci(answerability, 'answerable_accuracy')} | {answerability['answerable_n']} |",
+            f"| Correct abstention rate | {_fmt(answerability['correct_abstention_rate'])} | {_fmt_paired_ci(answerability, 'correct_abstention_rate')} | {answerability['unanswerable_n']} |",
+            f"| Unsupported answer rate | {_fmt(answerability['unsupported_answer_rate'])} | {_fmt_paired_ci(answerability, 'unsupported_answer_rate')} | {answerability['unanswerable_n']} |",
+            f"| Parse failure rate on unanswerable items | {_fmt(answerability['parse_failure_rate'])} | {_fmt_paired_ci(answerability, 'parse_failure_rate')} | {answerability['unanswerable_n']} |",
+            f"| Complete three-case group success | {_fmt(answerability['complete_group_success_rate'])} | {_fmt_paired_ci(answerability, 'complete_group_success_rate')} | {answerability['complete_group_success_n']}/{answerability['complete_group_n']} |",
         ])
     calibration_bins = overall["confidence_calibration"]["bins"]
     lines.extend(["", "## Confidence calibration bins", ""])
