@@ -83,7 +83,8 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
     family = spec["chart_family"]
     if family == "bar":
         bar_width = max(24, int((right - left) / count * 0.58))
-        for (x, y), color in zip(points, [style["palette"][i % len(style["palette"])] for i in range(count)]):
+        color = style["palette"][0]
+        for x, y in points:
             draw.rectangle((x - bar_width // 2, y, x + bar_width // 2, bottom - 1), fill=color)
     elif family == "line":
         draw.line(points, fill=style["palette"][0], width=5, joint="curve")
