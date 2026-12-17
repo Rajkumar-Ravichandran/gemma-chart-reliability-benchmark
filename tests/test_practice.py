@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,27 @@ def test_practice_case_order_varies_by_group(dataset_dir: Path) -> None:
 
     assert len(set(group_orders)) > 1
     assert all(set(order) == {"intact", "target_missing", "irrelevant_missing"} for order in group_orders)
+
+
+def test_practice_loader_accepts_rows_in_any_condition_order(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    shuffled_dir = tmp_path / "shuffled-data"
+    shutil.copytree(dataset_dir, shuffled_dir)
+    for relative_path in (
+        "inputs/answerability.jsonl",
+        "gold/answerability.jsonl",
+    ):
+        path = shuffled_dir / relative_path
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join(reversed(lines)) + "\n", encoding="utf-8")
+
+    expected = load_practice_cases(dataset_dir)
+    actual = load_practice_cases(shuffled_dir)
+
+    assert {(case["id"], case["condition"]) for case in actual} == {
+        (case["id"], case["condition"]) for case in expected
+    }
 
 
 def test_practice_page_is_offline_accessible_and_deterministic(
