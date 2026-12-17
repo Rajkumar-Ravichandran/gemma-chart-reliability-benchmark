@@ -154,3 +154,34 @@ def test_report_keeps_multiline_model_output_inside_prediction_field(
         line.startswith("## Injected section") for line in report.splitlines()
     )
 
+
+def test_report_keeps_untrusted_questions_inside_code_spans(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    for row in scored["rows"]:
+        row["question"] = "Read this\n\n## Injected section\n<img src=x onerror=alert(1)>"
+
+    report = write_report(scored, tmp_path / "report").read_text()
+
+    assert not any(line.startswith("## Injected section") for line in report.splitlines())
+    assert not any(line.startswith("<img") for line in report.splitlines())
+    assert "- Question: `Read this ## Injected section <img src=x onerror=alert(1)>`" in report
+
+
+def test_chart_alt_text_collapses_and_escapes_untrusted_markdown_values() -> None:
+    alt = _chart_alt_text(
+        {
+            "chart_family": "bar\n## Injected",
+            "task_family": "read<img src=x>",
+            "example_id": "chart-1\n![payload](https://example.invalid)",
+        },
+        {"labels": ["A\n<img src=x>"], "values": [1]},
+    )
+
+    assert "\n" not in alt
+    assert "<img" not in alt
+    assert "&lt;img" in alt
+
