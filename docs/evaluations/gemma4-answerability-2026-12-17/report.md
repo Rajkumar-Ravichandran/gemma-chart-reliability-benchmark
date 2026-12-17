@@ -46,13 +46,15 @@ The primary score uses strict normalized category matching. This secondary view 
 
 This suite tests one bar-value lookup with intact, target-missing, and irrelevant-missing controls. A matched counterfactual chart has a different hidden target answer but the same rendered pixels. The hidden answer is stored in the gold file and is not shown to the model.
 
-| Measure | Result | n |
-|---|---:|---:|
-| Answerable accuracy | 0.525 | 40 |
-| Correct abstention rate | 1.000 | 20 |
-| Unsupported answer rate | 0.000 | 20 |
-| Parse failure rate on unanswerable items | 0.000 | 20 |
-| Complete three-case group success | 0.500 | 10/20 |
+Answerable accuracy uses a percentile bootstrap that resamples complete source groups. Wilson score intervals cover the binary group-level rates and avoid a zero-width interval when all groups share the same outcome. They describe sampling uncertainty for this synthetic benchmark and do not extend to other charts or models.
+
+| Measure | Estimate | 95% interval | n |
+|---|---:|---:|---:|
+| Answerable accuracy | 0.525 | [0.300, 0.750] | 40 |
+| Correct abstention rate | 1.000 | [0.839, 1.000] | 20 |
+| Unsupported answer rate | 0.000 | [0.000, 0.161] | 20 |
+| Parse failure rate on unanswerable items | 0.000 | [0.000, 0.161] | 20 |
+| Complete three-case group success | 0.500 | [0.299, 0.701] | 10/20 |
 
 ## Confidence calibration bins
 
