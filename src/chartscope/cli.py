@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .dataset import generate_dataset
 from .inference import run_inference, run_oracle
+from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
 
@@ -38,6 +39,14 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--run", type=Path, required=True)
     score.add_argument("--out", type=Path, required=True)
 
+    practice = subparsers.add_parser(
+        "practice-answerability",
+        help="build an offline interactive exercise for the answerability dataset",
+    )
+    practice.add_argument("--data", type=Path, required=True)
+    practice.add_argument("--groups", type=int, default=MAX_GROUPS, help="matched groups, from 1 to 20")
+    practice.add_argument("--out", type=Path, required=True)
+
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
     demo.add_argument("--out", type=Path, required=True)
     return parser
@@ -55,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "score":
             report = write_report(score_run(args.data, args.run), args.out)
             print(report)
+        elif args.command == "practice-answerability":
+            page = write_practice_page(args.data, args.out, args.groups)
+            print(f"Offline answerability exercise: {page}")
+            print("Answers are embedded locally and appear only after each submission.")
         elif args.command == "demo":
             data_dir = args.out / "data"
             run_dir = args.out / "run-fixture"
