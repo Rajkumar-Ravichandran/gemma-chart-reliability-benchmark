@@ -13,7 +13,6 @@ from typing import Any, Protocol
 from . import __version__
 from .dataset import PROTOCOL_VERSION, read_jsonl, resolve_dataset_image
 
-
 MODEL_ID = "mlx-community/gemma-4-e4b-it-4bit"
 MODEL_REVISION = "475b9088d29754a3379866cf5aeb6b41acd313c2"
 PROMPT_VERSION = "chartscope-json-v1"
@@ -154,7 +153,9 @@ def run_inference(
     """Run one condition and preserve raw responses and provenance."""
     if control not in {"image", "question_only", "wrong_image"}:
         raise ValueError(f"Unsupported control: {control}")
-    root = Path(dataset_dir)
+    # Image resolution returns canonical absolute paths, so keep the dataset root
+    # canonical too. This also makes relative paths from the documented CLI work.
+    root = Path(dataset_dir).resolve(strict=True)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     all_rows = read_jsonl(root / "inputs" / f"{split}.jsonl")
@@ -185,7 +186,7 @@ def run_inference(
         try:
             raw = backend.generate(image, row["questions"])
             error = None
-        except Exception as exc:  # Keep failed examples visible in the evaluation denominator.
+        except Exception as exc:  # noqa: BLE001 - Keep backend failures in the evaluation denominator.
             raw = ""
             error = f"{type(exc).__name__}: {exc}"
             for private_path in (str(root.resolve()), str(getattr(backend, "local_path", ""))):
