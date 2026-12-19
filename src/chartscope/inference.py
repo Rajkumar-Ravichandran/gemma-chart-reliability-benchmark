@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from . import __version__
 from .dataset import PROTOCOL_VERSION, read_jsonl, resolve_dataset_image
+from .fileio import write_text_atomically
 
 MODEL_ID = "mlx-community/gemma-4-e4b-it-4bit"
 MODEL_REVISION = "475b9088d29754a3379866cf5aeb6b41acd313c2"
@@ -25,6 +26,30 @@ PROMPT_INSTRUCTIONS = (
     "Confidence must be a number from 0 to 1. Do not add commentary."
 )
 MAGNITUDE_API_URL = "http://127.0.0.1:10100/inference/v1/chat/completions"
+
+
+def _prepare_run_output(output_dir: str | Path) -> Path:
+    """Create a run directory and reject symlinked or non-file destinations."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    if out.is_symlink() or not out.is_dir():
+        raise ValueError("run output path must be a real directory")
+    for name in ("predictions.jsonl", "run.json"):
+        target = out / name
+        if target.is_symlink():
+            raise ValueError(f"run output file must not be a symlink: {name}")
+        if target.exists() and not target.is_file():
+            raise ValueError(f"run output path must be a regular file: {name}")
+    return out
+
+
+def _write_run_outputs(out: Path, predictions: list[dict[str, Any]], metadata: dict[str, Any]) -> None:
+    predictions_text = "".join(
+        json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in predictions
+    )
+    metadata_text = json.dumps(metadata, indent=2, sort_keys=True) + "\n"
+    write_text_atomically(out / "predictions.jsonl", predictions_text)
+    write_text_atomically(out / "run.json", metadata_text)
 
 
 class Backend(Protocol):
@@ -234,8 +259,7 @@ def run_inference(
     # Image resolution returns canonical absolute paths, so keep the dataset root
     # canonical too. This also makes relative paths from the documented CLI work.
     root = Path(dataset_dir).resolve(strict=True)
-    out = Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
+    out = _prepare_run_output(output_dir)
     all_rows = read_jsonl(root / "inputs" / f"{split}.jsonl")
     if per_cell is not None and per_cell < 1:
         raise ValueError("per_cell must be at least 1")
@@ -280,9 +304,6 @@ def run_inference(
             "error": error,
             "prompt_sha256": hashlib.sha256(_prompt(row["questions"], image_present=control != "question_only").encode()).hexdigest(),
         })
-    with (out / "predictions.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
-        for row in predictions:
-            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
     metadata: dict[str, Any] = {
         "chartscope_version": __version__,
         "protocol_version": PROTOCOL_VERSION,
@@ -320,14 +341,14 @@ def run_inference(
         "per_cell_limit": per_cell,
         "fixture_backend_is_not_model_evidence": backend_name == "fixture",
     }
-    (out / "run.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _write_run_outputs(out, predictions, metadata)
     return metadata
 
 
 def run_oracle(dataset_dir: str | Path, output_dir: str | Path, split: str = "eval") -> dict[str, Any]:
     """Write a source-data upper bound, explicitly outside image-only inference."""
-    root, out = Path(dataset_dir), Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
+    root = Path(dataset_dir)
+    out = _prepare_run_output(output_dir)
     labels = read_jsonl(root / "gold" / f"{split}.jsonl")
     inputs = read_jsonl(root / "inputs" / f"{split}.jsonl")
     if {row["example_id"] for row in inputs} != {row["example_id"] for row in labels}:
@@ -346,9 +367,6 @@ def run_oracle(dataset_dir: str | Path, output_dir: str | Path, split: str = "ev
             "latency_seconds": 0.0,
             "error": None,
         })
-    with (out / "predictions.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
-        for row in predictions:
-            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
     metadata = {
         "chartscope_version": __version__,
         "protocol_version": PROTOCOL_VERSION,
@@ -361,6 +379,6 @@ def run_oracle(dataset_dir: str | Path, output_dir: str | Path, split: str = "ev
         "warning": "Not a model result and not comparable to image-only inference; reads gold/source data.",
         "fixture_backend_is_not_model_evidence": True,
     }
-    (out / "run.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _write_run_outputs(out, predictions, metadata)
     return metadata
 
