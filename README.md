@@ -106,7 +106,7 @@ chartscope multichart run --data ./artifacts/multichart-data --split eval --back
 chartscope multichart score --data ./artifacts/multichart-data --run ./artifacts/multichart-run --out ./artifacts/multichart-report
 ```
 
-The report includes overall and per-question accuracy, parse rate, and a source-seed cluster bootstrap interval. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
+The report includes overall and per-question accuracy, parse rate, and a source-seed cluster bootstrap interval. It also breaks accuracy and parse rate down by chart-family pair, with per-question accuracy within each pair. This makes weak comparisons visible when an aggregate score hides them. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
 
 ## What is generated
 

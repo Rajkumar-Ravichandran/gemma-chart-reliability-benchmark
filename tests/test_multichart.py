@@ -22,35 +22,97 @@ def multichart_data(tmp_path: Path) -> Path:
     return root
 
 
-def test_multichart_generation_is_deterministic_and_keeps_gold_out_of_inputs(multichart_data: Path) -> None:
+def test_multichart_generation_is_deterministic_and_keeps_gold_out_of_inputs(
+    multichart_data: Path,
+) -> None:
     inputs, gold = validate_multichart_dataset(multichart_data)
     assert len(inputs["dev"]) == 60
     assert len(inputs["eval"]) == 540
     assert len({row["source_seed"] for row in inputs["dev"]}) == 10
     assert len({row["source_seed"] for row in inputs["eval"]}) == 30
-    assert not ({row["source_seed"] for row in inputs["dev"]} & {row["source_seed"] for row in inputs["eval"]})
+    assert not (
+        {row["source_seed"] for row in inputs["dev"]}
+        & {row["source_seed"] for row in inputs["eval"]}
+    )
     for row in inputs["eval"]:
         assert "answers" not in row
         assert set(row["chart_families"]) <= {"bar", "line", "scatter"}
         assert set(gold["eval"][0]["answers"]) == {"higher_mean", "larger_range"}
 
 
-def test_multichart_fixture_flow_is_labeled_as_pipeline_only(multichart_data: Path, tmp_path: Path) -> None:
+def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
+    multichart_data: Path, tmp_path: Path
+) -> None:
     run_dir = tmp_path / "run"
     run_multichart(multichart_data, run_dir, backend_name="fixture")
+    inputs, gold = validate_multichart_dataset(multichart_data)
+    first_bar_pair = next(
+        row for row in inputs["eval"] if row["chart_families"] == ["bar", "bar"]
+    )
+    gold_by_id = {row["example_id"]: row for row in gold["eval"]}
+    prediction_path = run_dir / "predictions.jsonl"
+    predictions = [
+        json.loads(line) for line in prediction_path.read_text().splitlines()
+    ]
+    for prediction in predictions:
+        if prediction["example_id"] == first_bar_pair["example_id"]:
+            prediction["raw_response"] = json.dumps(
+                {
+                    "answers": [
+                        {
+                            "id": qid,
+                            "answer": gold_by_id[first_bar_pair["example_id"]][
+                                "answers"
+                            ][qid],
+                            "abstain": False,
+                        }
+                        for qid in ("higher_mean", "larger_range")
+                    ]
+                }
+            )
+            break
+    prediction_path.write_text("".join(json.dumps(row) + "\n" for row in predictions))
+
     result = score_multichart(multichart_data, run_dir)
     assert result["overall"]["examples"] == 540
     assert result["overall"]["answers"] == 1080
-    assert result["overall"]["accuracy"] == 0
+    assert result["overall"]["accuracy"] == pytest.approx(1 / 540)
+    assert result["overall"]["parse_rate"] == pytest.approx(1 / 540)
     assert result["overall"]["model_evidence"] is False
+    assert set(result["by_pair"]) == {
+        "bar-bar",
+        "bar-line",
+        "bar-scatter",
+        "line-line",
+        "line-scatter",
+        "scatter-scatter",
+    }
+    assert all(values["examples"] == 90 for values in result["by_pair"].values())
+    assert all(values["answers"] == 180 for values in result["by_pair"].values())
+    assert result["by_pair"]["bar-bar"]["accuracy"] == pytest.approx(1 / 90)
+    assert result["by_pair"]["bar-bar"]["parse_rate"] == pytest.approx(1 / 90)
+    assert all(
+        values["accuracy"] == 0
+        for pair, values in result["by_pair"].items()
+        if pair != "bar-bar"
+    )
+    assert all(
+        set(values["by_question"]) == {"higher_mean", "larger_range"}
+        for values in result["by_pair"].values()
+    )
     report = write_multichart_report(result, tmp_path / "report")
-    assert "Pipeline fixture only; not model evidence." in report.read_text()
+    report_text = report.read_text()
+    assert "Pipeline fixture only; not model evidence." in report_text
+    assert "## Chart-family pairs" in report_text
+    assert "| bar-scatter | 90 | 180 | 0.000 | 0.000 |" in report_text
 
 
 def test_multichart_rejects_gold_tampering(multichart_data: Path) -> None:
     path = multichart_data / "gold" / "eval.jsonl"
     records = [json.loads(line) for line in path.read_text().splitlines()]
-    records[0]["answers"]["higher_mean"] = "A" if records[0]["answers"]["higher_mean"] == "B" else "B"
+    records[0]["answers"]["higher_mean"] = (
+        "A" if records[0]["answers"]["higher_mean"] == "B" else "B"
+    )
     path.write_text("".join(json.dumps(row) + "\n" for row in records))
     with pytest.raises(ValueError, match="answer does not match"):
         validate_multichart_dataset(multichart_data)
@@ -91,19 +153,29 @@ def test_multichart_rejects_path_traversal(multichart_data: Path) -> None:
         validate_multichart_dataset(multichart_data)
 
 
-def test_multichart_score_rejects_run_for_another_protocol(multichart_data: Path, tmp_path: Path) -> None:
+def test_multichart_score_rejects_run_for_another_protocol(
+    multichart_data: Path, tmp_path: Path
+) -> None:
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    (run_dir / "run.json").write_text(json.dumps({"benchmark": "wrong", "split": "eval"}))
+    (run_dir / "run.json").write_text(
+        json.dumps({"benchmark": "wrong", "split": "eval"})
+    )
     (run_dir / "predictions.jsonl").write_text("")
     with pytest.raises(ValueError, match="does not match"):
         score_multichart(multichart_data, run_dir)
 
 
-def test_multichart_score_rejects_dataset_changed_after_run(multichart_data: Path, tmp_path: Path) -> None:
+def test_multichart_score_rejects_dataset_changed_after_run(
+    multichart_data: Path, tmp_path: Path
+) -> None:
     run_dir = tmp_path / "run"
     run_multichart(multichart_data, run_dir, backend_name="fixture")
     path = multichart_data / "inputs" / "eval.jsonl"
-    path.write_text(path.read_text().replace('"style_preset":"eval_reference"', '"style_preset":"eval_rotated"', 1))
+    path.write_text(
+        path.read_text().replace(
+            '"style_preset":"eval_reference"', '"style_preset":"eval_rotated"', 1
+        )
+    )
     with pytest.raises(ValueError, match="dataset hash"):
         score_multichart(multichart_data, run_dir)
