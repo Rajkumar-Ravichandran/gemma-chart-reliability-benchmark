@@ -48,3 +48,25 @@ Build a reproducible, local benchmark for how reliably Gemma 4 reads and reasons
 - A real model run records immutable model revision, model-file hashes, runtime/prompt/config provenance and raw responses; it is clearly separated from fixture and source-data-oracle runs.
 - Reports expose task and slice counts, uncertainty, negative controls, and limitations; no single aggregate score is presented without context.
 - The practice page is reproducible from the generated answerability data, works offline, and does not save or send user answers. Browser checks cover both a numeric answer and an abstention.
+
+## Temporal frame-replay extension
+
+### Use case
+
+Measure whether an image-capable system updates its chart reading after a plotted value changes across an ordered frame sequence. This is a frame-replay benchmark. It does not claim to measure native video perception, speech, turn-taking, or full-duplex live sessions.
+
+### Protocol
+
+- Generate short, deterministic sequences from one synthetic bar chart. Each clip contains ordered PNG frames at fixed 500 ms timestamps; a step-up, step-down, or unchanged series provides known event labels.
+- Store model inputs and gold states in separate JSONL files. Inputs contain only clip IDs, frame times, image paths, and one question. Gold contains per-frame values and change events.
+- Replay each frame as a separate request through an existing local image backend. Store one raw response, prompt hash, latency, and error state per frame. Do not add hosted API adapters.
+- Score numeric frame accuracy using the existing absolute/relative tolerance. Match predicted state transitions to gold event frames; report event precision, recall, F1, false transitions, stale-answer rate on the first changed frame, and delay to the first correct post-change answer.
+- Keep the fixture backend clearly labeled as a pipeline test. Do not present fixture output as model evidence.
+
+### Acceptance criteria
+
+- Fixed protocol and seed produce identical frame bytes, input rows, and gold rows.
+- Input rows contain no labels, values, or event metadata. Frame paths resolve within the dataset root and reject symlinks.
+- Tests cover increases, decreases, unchanged frames, duplicate frames, delayed updates, false transitions, abstentions, malformed predictions, missing frames, and invalid timestamps.
+- The offline demo runs without network access, hosted APIs, or model weights and labels its output as fixture-only. A real local model run uses the existing local image backends and preserves per-frame provenance.
+- Reports distinguish frame accuracy from event detection and state the temporal and synthetic-data limits.
