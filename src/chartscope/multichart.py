@@ -37,6 +37,30 @@ def _jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     write_text_atomically(path, "".join(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n" for row in rows))
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def multichart_dataset_sha256(dataset_dir: str | Path, split: str) -> str:
+    """Hash every input, label, manifest, and image used by one split."""
+    root = Path(dataset_dir).resolve(strict=True)
+    digest = hashlib.sha256()
+    for relative in ("protocol.json", f"inputs/{split}.jsonl", f"gold/{split}.jsonl"):
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update((root / relative).read_bytes())
+    for row in read_jsonl(root / "inputs" / f"{split}.jsonl"):
+        relative = row["image"]
+        digest.update(relative.encode("utf-8") + b"\0")
+        with (root / relative).open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _render_pair(root: Path, row: dict[str, Any], gold: dict[str, Any]) -> None:
     with tempfile.TemporaryDirectory(prefix="chartscope-pair-") as temporary:
         paths = [Path(temporary) / "a.png", Path(temporary) / "b.png"]
@@ -108,6 +132,7 @@ def generate_multichart_dataset(output_dir: str | Path) -> dict[str, Any]:
                     gold = {"example_id": example_id, "source_seed": seed, "pair_group_id": pair_group,
                             "chart_specs": specs, **answer_data}
                     _render_pair(root, row, gold)
+                    gold["image_sha256"] = _file_sha256(root / row["image"])
                     inputs[split].append(row)
                     gold_rows[split].append(gold)
         _jsonl(root / "inputs" / f"{split}.jsonl", inputs[split])
@@ -149,9 +174,11 @@ def validate_multichart_dataset(dataset_dir: str | Path) -> tuple[dict[str, list
                 raise ValueError("question and answer IDs do not match protocol")
             if row["source_seed"] != label["source_seed"] or row["pair_group_id"] != label["pair_group_id"]:
                 raise ValueError("input and gold group metadata differ")
-            image = resolve_dataset_image(root, row["image"])
-            if image.is_symlink():
+            if (root / row["image"]).is_symlink():
                 raise ValueError("multichart image must not be a symlink")
+            image = resolve_dataset_image(root, row["image"])
+            if label.get("image_sha256") != _file_sha256(image):
+                raise ValueError("multichart image hash does not match gold manifest")
             expected_specs, expected = _pair_data(label["source_seed"], *row["chart_families"])
             for expected_spec, actual_spec in zip(expected_specs, label["chart_specs"], strict=True):
                 if any(actual_spec[k] != expected_spec[k] for k in ("chart_family", "labels", "values", "axis_max")):
@@ -184,7 +211,7 @@ def run_multichart(dataset_dir: str | Path, output_dir: str | Path, split: str =
             raw, error = "", f"{type(exc).__name__}: {exc}"
         predictions.append({"example_id": row["example_id"], "raw_response": raw, "error": error,
                             "latency_seconds": time.perf_counter() - start})
-    digest = hashlib.sha256((root / "protocol.json").read_bytes() + (root / "inputs" / f"{split}.jsonl").read_bytes()).hexdigest()
+    digest = multichart_dataset_sha256(root, split)
     metadata = {"benchmark": "chartscope-multichart", "protocol_version": PROTOCOL_VERSION,
                 "split": split, "backend": backend.name, "model_id": MODEL_ID if backend_name == "mlx" else None,
                 "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
@@ -205,6 +232,8 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
     split = metadata.get("split")
     if split not in inputs:
         raise ValueError("run has invalid split")
+    if metadata.get("dataset_sha256") != multichart_dataset_sha256(root, split):
+        raise ValueError("run dataset hash does not match current multichart inputs, gold, and images")
     expected = {row["example_id"]: row for row in inputs[split]}
     labels = {row["example_id"]: row for row in gold[split]}
     records = read_jsonl(run / "predictions.jsonl")

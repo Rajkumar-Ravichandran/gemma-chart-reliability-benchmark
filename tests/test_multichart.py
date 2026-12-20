@@ -56,6 +56,14 @@ def test_multichart_rejects_gold_tampering(multichart_data: Path) -> None:
         validate_multichart_dataset(multichart_data)
 
 
+def test_multichart_rejects_image_tampering(multichart_data: Path) -> None:
+    inputs, _ = validate_multichart_dataset(multichart_data)
+    image = multichart_data / inputs["eval"][0]["image"]
+    image.write_bytes(image.read_bytes() + b"changed")
+    with pytest.raises(ValueError, match="image hash"):
+        validate_multichart_dataset(multichart_data)
+
+
 def test_multichart_rejects_path_traversal(multichart_data: Path) -> None:
     path = multichart_data / "inputs" / "eval.jsonl"
     records = [json.loads(line) for line in path.read_text().splitlines()]
@@ -71,4 +79,13 @@ def test_multichart_score_rejects_run_for_another_protocol(multichart_data: Path
     (run_dir / "run.json").write_text(json.dumps({"benchmark": "wrong", "split": "eval"}))
     (run_dir / "predictions.jsonl").write_text("")
     with pytest.raises(ValueError, match="does not match"):
+        score_multichart(multichart_data, run_dir)
+
+
+def test_multichart_score_rejects_dataset_changed_after_run(multichart_data: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_multichart(multichart_data, run_dir, backend_name="fixture")
+    path = multichart_data / "inputs" / "eval.jsonl"
+    path.write_text(path.read_text().replace('"style_preset":"eval_reference"', '"style_preset":"eval_rotated"', 1))
+    with pytest.raises(ValueError, match="dataset hash"):
         score_multichart(multichart_data, run_dir)
