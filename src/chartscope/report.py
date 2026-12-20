@@ -67,7 +67,12 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
         if not math.isfinite(scale):
             return description
         points = []
-        hidden = set(chart_spec.get("hidden_indices", []))
+        raw_hidden = chart_spec.get("hidden_indices", [])
+        if not isinstance(raw_hidden, list) or any(
+            type(index) is not int or index < 0 or index >= len(labels) for index in raw_hidden
+        ):
+            return description
+        hidden = set(raw_hidden)
         for index, (label, value) in enumerate(zip(labels, values)):
             if index in hidden:
                 points.append(f"{_alt_text_value(label)}: hidden")
@@ -126,6 +131,30 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     overall = scored["overall"]
     gold_path = Path(scored["dataset_dir"]) / "gold" / f"{scored['run']['split']}.jsonl"
     gold_by_id = {item["example_id"]: item for item in read_jsonl(gold_path)}
+    gallery_rows: list[tuple[dict[str, Any], Path]] = []
+    seen: set[tuple[str, str]] = set()
+    for task in sorted({row["task_family"] for row in rows}):
+        for family in sorted({row["chart_family"] for row in rows}):
+            group = [
+                row
+                for row in rows
+                if row["task_family"] == task and row["chart_family"] == family
+            ]
+            selected = sorted(
+                (row for row in group if row["correct"]),
+                key=lambda row: (row["example_id"], row["question_id"]),
+            )[:1]
+            selected += sorted(
+                (row for row in group if not row["correct"]),
+                key=lambda row: (row["example_id"], row["question_id"]),
+            )[:3]
+            for row in selected:
+                key = (row["example_id"], row["question_id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                source_image = resolve_dataset_image(scored["dataset_dir"], row["image"])
+                gallery_rows.append((row, source_image))
     for child in existing_gallery_entries:
         child.unlink()
     interval_result = overall["accuracy_all_cluster_bootstrap"]
@@ -250,34 +279,23 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         "Gallery selection is deterministic: one correct example and up to three incorrect examples per task/chart-family slice, ordered by stable example ID.",
         "",
     ])
-    seen: set[tuple[str, str]] = set()
-    for task in sorted({row["task_family"] for row in rows}):
-        for family in sorted({row["chart_family"] for row in rows}):
-            group = [row for row in rows if row["task_family"] == task and row["chart_family"] == family]
-            selected = sorted((row for row in group if row["correct"]), key=lambda row: (row["example_id"], row["question_id"]))[:1]
-            selected += sorted((row for row in group if not row["correct"]), key=lambda row: (row["example_id"], row["question_id"]))[:3]
-            for row in selected:
-                key = (row["example_id"], row["question_id"])
-                if key in seen:
-                    continue
-                seen.add(key)
-                gallery_image = gallery_dir / _gallery_filename(row["example_id"])
-                gallery_image.parent.mkdir(parents=True, exist_ok=True)
-                source_image = resolve_dataset_image(scored["dataset_dir"], row["image"])
-                shutil.copyfile(source_image, gallery_image)
-                rel_image = f"gallery/{gallery_image.name}"
-                chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
-                alt_text = _chart_alt_text(row, chart_spec)
-                alt_text = alt_text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
-                lines.extend([
-                    f"### {task} / {family} / {_inline_code(row['example_id'])} / {_inline_code(row['question_id'])}",
-                    "",
-                    f"![{alt_text}]({rel_image})",
-                    "",
-                    f"- Question: {_inline_code(row['question'])}",
-                    f"- Expected: {_inline_code(row.get('expected_answer', row['gold']))}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
-                    "",
-                ])
+    for row, source_image in gallery_rows:
+        gallery_image = gallery_dir / _gallery_filename(row["example_id"])
+        gallery_image.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_image, gallery_image)
+        rel_image = f"gallery/{gallery_image.name}"
+        chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
+        alt_text = _chart_alt_text(row, chart_spec)
+        alt_text = alt_text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+        lines.extend([
+            f"### {row['task_family']} / {row['chart_family']} / {_inline_code(row['example_id'])} / {_inline_code(row['question_id'])}",
+            "",
+            f"![{alt_text}]({rel_image})",
+            "",
+            f"- Question: {_inline_code(row['question'])}",
+            f"- Expected: {_inline_code(row.get('expected_answer', row['gold']))}; predicted: {_inline_code(row['prediction'])}; correct: {_inline_code(row['correct'])}; confidence: {_inline_code(row['confidence'])}.",
+            "",
+        ])
     lines.extend([
         "## Interpretation limits",
         "",
