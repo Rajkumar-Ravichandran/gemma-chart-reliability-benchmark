@@ -55,7 +55,7 @@ def multichart_dataset_sha256(dataset_dir: str | Path, split: str) -> str:
     for row in read_jsonl(root / "inputs" / f"{split}.jsonl"):
         relative = row["image"]
         digest.update(relative.encode("utf-8") + b"\0")
-        with (root / relative).open("rb") as stream:
+        with resolve_dataset_image(root, relative).open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
     return digest.hexdigest()
@@ -170,10 +170,22 @@ def validate_multichart_dataset(dataset_dir: str | Path) -> tuple[dict[str, list
             label = by_id[row["example_id"]]
             if set(row) != {"example_id", "split", "source_seed", "pair_group_id", "chart_families", "style_preset", "image", "questions"}:
                 raise ValueError(f"unexpected model input fields: {row['example_id']}")
-            if set(label["answers"]) != {qid for qid, _ in QUESTIONS} or len(row["questions"]) != len(QUESTIONS):
+            expected_questions = [{"id": qid, "text": text} for qid, text in QUESTIONS]
+            if row["questions"] != expected_questions:
+                raise ValueError("multichart question text does not match protocol")
+            if set(label["answers"]) != {qid for qid, _ in QUESTIONS}:
                 raise ValueError("question and answer IDs do not match protocol")
-            if row["source_seed"] != label["source_seed"] or row["pair_group_id"] != label["pair_group_id"]:
+            if (
+                row["split"] != split
+                or row["source_seed"] != label["source_seed"]
+                or row["pair_group_id"] != label["pair_group_id"]
+                or row["pair_group_id"] != f"{split}-{row['source_seed']:04d}"
+                or row["chart_families"] not in [list(pair) for pair in combinations_with_replacement(CHART_FAMILIES, 2)]
+                or row["style_preset"] not in (DEV_STYLES if split == "dev" else EVAL_STYLES)
+            ):
                 raise ValueError("input and gold group metadata differ")
+            if len(label.get("chart_specs", [])) != 2:
+                raise ValueError("multichart gold must contain exactly two chart specifications")
             if (root / row["image"]).is_symlink():
                 raise ValueError("multichart image must not be a symlink")
             image = resolve_dataset_image(root, row["image"])
@@ -181,7 +193,7 @@ def validate_multichart_dataset(dataset_dir: str | Path) -> tuple[dict[str, list
                 raise ValueError("multichart image hash does not match gold manifest")
             expected_specs, expected = _pair_data(label["source_seed"], *row["chart_families"])
             for expected_spec, actual_spec in zip(expected_specs, label["chart_specs"], strict=True):
-                if any(actual_spec[k] != expected_spec[k] for k in ("chart_family", "labels", "values", "axis_max")):
+                if any(actual_spec[k] != expected_spec[k] for k in ("chart_family", "labels", "values", "axis_max")) or actual_spec.get("style_family") != row["style_preset"]:
                     raise ValueError("gold source data does not match its deterministic seed")
             if label["answers"] != expected["answers"]:
                 raise ValueError("multichart answer does not match source data")
@@ -224,16 +236,16 @@ def run_multichart(dataset_dir: str | Path, output_dir: str | Path, split: str =
 
 def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
     root = Path(dataset_dir).resolve(strict=True)
-    inputs, gold = validate_multichart_dataset(root)
     run = Path(run_dir)
     metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
     if metadata.get("benchmark") != "chartscope-multichart" or metadata.get("protocol_version") != PROTOCOL_VERSION:
         raise ValueError("run does not match the multichart protocol")
     split = metadata.get("split")
-    if split not in inputs:
+    if split not in {"dev", "eval"}:
         raise ValueError("run has invalid split")
     if metadata.get("dataset_sha256") != multichart_dataset_sha256(root, split):
         raise ValueError("run dataset hash does not match current multichart inputs, gold, and images")
+    inputs, gold = validate_multichart_dataset(root)
     expected = {row["example_id"]: row for row in inputs[split]}
     labels = {row["example_id"]: row for row in gold[split]}
     records = read_jsonl(run / "predictions.jsonl")

@@ -64,6 +64,24 @@ def test_multichart_rejects_image_tampering(multichart_data: Path) -> None:
         validate_multichart_dataset(multichart_data)
 
 
+def test_multichart_rejects_gold_style_mismatch(multichart_data: Path) -> None:
+    path = multichart_data / "gold" / "eval.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[0]["chart_specs"][0]["style_family"] = "eval_pastel"
+    path.write_text("".join(json.dumps(row) + "\n" for row in records))
+    with pytest.raises(ValueError, match="source data"):
+        validate_multichart_dataset(multichart_data)
+
+
+def test_multichart_rejects_question_text_change(multichart_data: Path) -> None:
+    path = multichart_data / "inputs" / "eval.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[0]["questions"][0]["text"] = "Compare the charts."
+    path.write_text("".join(json.dumps(row) + "\n" for row in records))
+    with pytest.raises(ValueError, match="question text"):
+        validate_multichart_dataset(multichart_data)
+
+
 def test_multichart_rejects_path_traversal(multichart_data: Path) -> None:
     path = multichart_data / "inputs" / "eval.jsonl"
     records = [json.loads(line) for line in path.read_text().splitlines()]
