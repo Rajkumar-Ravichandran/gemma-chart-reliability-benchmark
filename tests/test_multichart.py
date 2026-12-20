@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from chartscope.multichart import (
+    generate_multichart_dataset,
+    run_multichart,
+    score_multichart,
+    validate_multichart_dataset,
+    write_multichart_report,
+)
+
+
+@pytest.fixture
+def multichart_data(tmp_path: Path) -> Path:
+    root = tmp_path / "data"
+    manifest = generate_multichart_dataset(root)
+    assert manifest["eval_examples"] == 540
+    return root
+
+
+def test_multichart_generation_is_deterministic_and_keeps_gold_out_of_inputs(multichart_data: Path) -> None:
+    inputs, gold = validate_multichart_dataset(multichart_data)
+    assert len(inputs["dev"]) == 60
+    assert len(inputs["eval"]) == 540
+    assert len({row["source_seed"] for row in inputs["dev"]}) == 10
+    assert len({row["source_seed"] for row in inputs["eval"]}) == 30
+    assert not ({row["source_seed"] for row in inputs["dev"]} & {row["source_seed"] for row in inputs["eval"]})
+    for row in inputs["eval"]:
+        assert "answers" not in row
+        assert set(row["chart_families"]) <= {"bar", "line", "scatter"}
+        assert set(gold["eval"][0]["answers"]) == {"higher_mean", "larger_range"}
+
+
+def test_multichart_fixture_flow_is_labeled_as_pipeline_only(multichart_data: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_multichart(multichart_data, run_dir, backend_name="fixture")
+    result = score_multichart(multichart_data, run_dir)
+    assert result["overall"]["examples"] == 540
+    assert result["overall"]["answers"] == 1080
+    assert result["overall"]["accuracy"] == 0
+    assert result["overall"]["model_evidence"] is False
+    report = write_multichart_report(result, tmp_path / "report")
+    assert "Pipeline fixture only; not model evidence." in report.read_text()
+
+
+def test_multichart_rejects_gold_tampering(multichart_data: Path) -> None:
+    path = multichart_data / "gold" / "eval.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[0]["answers"]["higher_mean"] = "A" if records[0]["answers"]["higher_mean"] == "B" else "B"
+    path.write_text("".join(json.dumps(row) + "\n" for row in records))
+    with pytest.raises(ValueError, match="answer does not match"):
+        validate_multichart_dataset(multichart_data)
+
+
+def test_multichart_rejects_path_traversal(multichart_data: Path) -> None:
+    path = multichart_data / "inputs" / "eval.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[0]["image"] = "../../outside.png"
+    path.write_text("".join(json.dumps(row) + "\n" for row in records))
+    with pytest.raises(ValueError, match="escapes dataset root"):
+        validate_multichart_dataset(multichart_data)
+
+
+def test_multichart_score_rejects_run_for_another_protocol(multichart_data: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "run.json").write_text(json.dumps({"benchmark": "wrong", "split": "eval"}))
+    (run_dir / "predictions.jsonl").write_text("")
+    with pytest.raises(ValueError, match="does not match"):
+        score_multichart(multichart_data, run_dir)

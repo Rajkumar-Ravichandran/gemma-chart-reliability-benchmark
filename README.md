@@ -93,6 +93,21 @@ chartscope temporal score --data ./artifacts/temporal-data --run ./artifacts/tem
 
 The MLX backend needs the optional model dependencies and the model checkpoint described above. The Magnitude backend must be running locally. Neither backend sends data to a hosted API.
 
+## Multi-chart reasoning benchmark
+
+The multi-chart suite tests comparative questions that require evidence from both charts. It covers all six unordered pairs of bar, line, and scatter charts. It asks which chart has the higher mean and which has the larger range. The development split has 10 independent source seeds. The evaluation split has 30 disjoint seeds, three held-out styles, and 540 composite images. Gold answers and source values stay outside model inputs. Pair answers have a minimum separation to reduce ambiguous cases.
+
+```bash
+chartscope multichart demo --out ./artifacts/multichart-demo
+
+# Run a local vision model. This may take time and use local compute.
+chartscope multichart generate --out ./artifacts/multichart-data
+chartscope multichart run --data ./artifacts/multichart-data --split eval --backend mlx --out ./artifacts/multichart-run
+chartscope multichart score --data ./artifacts/multichart-data --run ./artifacts/multichart-run --out ./artifacts/multichart-report
+```
+
+The report includes overall and per-question accuracy, parse rate, and a source-seed cluster bootstrap interval. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
+
 ## What is generated
 
 The dataset has bar, line, and numeric-x scatter charts. Each chart receives four questions: numeric value lookup and maximum-position reading, plus trend direction and maximum-minus-minimum calculation. The calculation question does not identify the maximum/minimum positions. Scatter values have a generated positive or negative numeric association with noise, including non-monotonic points. Data is generated without ties; evaluation includes held-out visual style presets from the same renderer, answer-preserving appearance changes, and a clearly labeled ×2 axis-scale transformation. The evaluation split contains 360 charts and 1,440 questions across 20 independent source seeds per chart family.

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .dataset import generate_dataset
 from .inference import run_inference, run_oracle
+from .multichart import generate_multichart_dataset, run_multichart, score_multichart, write_multichart_report
 from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
@@ -50,6 +51,22 @@ def _parser() -> argparse.ArgumentParser:
 
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
     demo.add_argument("--out", type=Path, required=True)
+
+    multichart = subparsers.add_parser("multichart", help="generate and evaluate paired-chart reasoning")
+    multichart_commands = multichart.add_subparsers(dest="multichart_command", required=True)
+    mc_generate = multichart_commands.add_parser("generate", help="generate isolated paired-chart inputs and gold")
+    mc_generate.add_argument("--out", type=Path, required=True)
+    mc_run = multichart_commands.add_parser("run", help="run a local backend on paired charts")
+    mc_run.add_argument("--data", type=Path, required=True)
+    mc_run.add_argument("--split", choices=("dev", "eval"), default="eval")
+    mc_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
+    mc_run.add_argument("--out", type=Path, required=True)
+    mc_score = multichart_commands.add_parser("score", help="score a paired-chart run")
+    mc_score.add_argument("--data", type=Path, required=True)
+    mc_score.add_argument("--run", type=Path, required=True)
+    mc_score.add_argument("--out", type=Path, required=True)
+    mc_demo = multichart_commands.add_parser("demo", help="run the fixture pipeline without model evidence")
+    mc_demo.add_argument("--out", type=Path, required=True)
 
     temporal = subparsers.add_parser(
         "temporal", help="generate, replay, and score ordered chart-frame sequences"
@@ -95,6 +112,19 @@ def main(argv: list[str] | None = None) -> int:
             report = write_report(score_run(data_dir, run_dir), report_dir)
             print(f"Offline fixture report: {report}")
             print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
+        elif args.command == "multichart":
+            if args.multichart_command == "generate":
+                print(json.dumps(generate_multichart_dataset(args.out), indent=2))
+            elif args.multichart_command == "run":
+                print(json.dumps(run_multichart(args.data, args.out, args.split, args.backend), indent=2))
+            elif args.multichart_command == "score":
+                print(write_multichart_report(score_multichart(args.data, args.run), args.out))
+            else:
+                data_dir, run_dir, report_dir = args.out / "data", args.out / "run-fixture", args.out / "report-fixture"
+                generate_multichart_dataset(data_dir)
+                run_multichart(data_dir, run_dir, backend_name="fixture")
+                print(write_multichart_report(score_multichart(data_dir, run_dir), report_dir))
+                print("Fixture output checks the pipeline only; it is not model evidence.")
         elif args.command == "temporal":
             if args.temporal_command == "generate":
                 print(json.dumps(generate_temporal_dataset(args.out), indent=2))
