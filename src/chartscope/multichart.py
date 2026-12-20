@@ -274,6 +274,34 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
         groups[row["source_seed"]].append(row)
     total = sum(len(row["answers"]) for row in rows)
     correct = sum(answer["correct"] for row in rows for answer in row["answers"].values())
+    pair_rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        pair = "-".join(row["chart_families"])
+        pair_rows[pair].append(row)
+    by_pair: dict[str, dict[str, Any]] = {}
+    for pair, pair_group in sorted(pair_rows.items()):
+        pair_answers = [answer for row in pair_group for answer in row["answers"].values()]
+        pair_total = len(pair_answers)
+        by_pair[pair] = {
+            "examples": len(pair_group),
+            "answers": pair_total,
+            "accuracy": sum(answer["correct"] for answer in pair_answers) / pair_total
+            if pair_total
+            else None,
+            "parse_rate": sum(answer["parse_ok"] for answer in pair_answers) / pair_total
+            if pair_total
+            else None,
+            "by_question": {
+                qid: {
+                    "n": sum(qid in row["answers"] for row in pair_group),
+                    "accuracy": sum(row["answers"][qid]["correct"] for row in pair_group)
+                    / len(pair_group)
+                    if pair_group
+                    else None,
+                }
+                for qid, _ in QUESTIONS
+            },
+        }
     rng = random.Random(20261220)
     estimates = []
     group_keys = sorted(groups)
@@ -284,16 +312,38 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
             n = sum(len(r["answers"]) for r in sample)
             estimates.append(sum(a["correct"] for r in sample for a in r["answers"].values()) / n)
         estimates.sort()
-    report = {"run": metadata, "overall": {"examples": len(rows), "answers": total,
-              "parse_rate": sum(a["parse_ok"] for r in rows for a in r["answers"].values()) / total if total else None,
-              "accuracy": correct / total if total else None,
-              "source_seed_groups": len(groups),
-              "accuracy_95_cluster_bootstrap": [estimates[49], estimates[1949]] if estimates else None,
-              "bootstrap_unit": "source seed; all family pairs, questions, and styles stay together",
-              "model_evidence": metadata.get("backend") != "fixture-abstaining"},
-              "by_question": {qid: {"n": sum(qid in r["answers"] for r in rows),
-                                    "accuracy": sum(r["answers"][qid]["correct"] for r in rows) / len(rows) if rows else None}
-                              for qid, _ in QUESTIONS}, "rows": rows}
+    report = {
+        "run": metadata,
+        "overall": {
+            "examples": len(rows),
+            "answers": total,
+            "parse_rate": (
+                sum(answer["parse_ok"] for row in rows for answer in row["answers"].values()) / total
+                if total
+                else None
+            ),
+            "accuracy": correct / total if total else None,
+            "source_seed_groups": len(groups),
+            "accuracy_95_cluster_bootstrap": (
+                [estimates[49], estimates[1949]] if estimates else None
+            ),
+            "bootstrap_unit": "source seed; all family pairs, questions, and styles stay together",
+            "model_evidence": metadata.get("backend") != "fixture-abstaining",
+        },
+        "by_question": {
+            qid: {
+                "n": sum(qid in row["answers"] for row in rows),
+                "accuracy": (
+                    sum(row["answers"][qid]["correct"] for row in rows) / len(rows)
+                    if rows
+                    else None
+                ),
+            }
+            for qid, _ in QUESTIONS
+        },
+        "by_pair": by_pair,
+        "rows": rows,
+    }
     return report
 
 
@@ -303,17 +353,68 @@ def write_multichart_report(result: dict[str, Any], output_dir: str | Path) -> P
     overall = result["overall"]
     ci = overall["accuracy_95_cluster_bootstrap"]
     ci_text = f"[{ci[0]:.3f}, {ci[1]:.3f}]" if ci else "Not available"
-    label = "Pipeline fixture only; not model evidence." if not overall["model_evidence"] else "Local model run."
-    lines = ["# Multi-chart reasoning report", "", label, "",
-             f"- Examples: {overall['examples']}", f"- Answers: {overall['answers']}",
-             f"- Accuracy: {overall['accuracy']:.3f}" if overall["accuracy"] is not None else "- Accuracy: not available",
-             f"- Parse rate: {overall['parse_rate']:.3f}" if overall["parse_rate"] is not None else "- Parse rate: not available",
-             f"- Independent source groups: {overall['source_seed_groups']}",
-             f"- 95% source-group bootstrap interval: {ci_text}", "",
-             "| Question | Examples | Accuracy |", "| --- | ---: | ---: |"]
+    label = (
+        "Pipeline fixture only; not model evidence."
+        if not overall["model_evidence"]
+        else "Local model run."
+    )
+    accuracy = (
+        f"{overall['accuracy']:.3f}"
+        if overall["accuracy"] is not None
+        else "not available"
+    )
+    parse_rate = (
+        f"{overall['parse_rate']:.3f}"
+        if overall["parse_rate"] is not None
+        else "not available"
+    )
+    lines = [
+        "# Multi-chart reasoning report",
+        "",
+        label,
+        "",
+        f"- Examples: {overall['examples']}",
+        f"- Answers: {overall['answers']}",
+        f"- Accuracy: {accuracy}",
+        f"- Parse rate: {parse_rate}",
+        f"- Independent source groups: {overall['source_seed_groups']}",
+        f"- 95% source-group bootstrap interval: {ci_text}",
+        "",
+        "| Question | Examples | Accuracy |",
+        "| --- | ---: | ---: |",
+    ]
     for qid, values in result["by_question"].items():
-        lines.append(f"| {qid} | {values['n']} | {values['accuracy']:.3f} |" if values["accuracy"] is not None else f"| {qid} | {values['n']} | not available |")
-    lines += ["", "The evaluation uses synthetic charts from one renderer. Do not generalize this result to real-world charts."]
+        value = f"{values['accuracy']:.3f}" if values["accuracy"] is not None else "not available"
+        lines.append(f"| {qid} | {values['n']} | {value} |")
+    if result.get("by_pair"):
+        lines += [
+            "",
+            "## Chart-family pairs",
+            "",
+            "| Pair | Examples | Answers | Accuracy | Parse rate |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for pair, values in result["by_pair"].items():
+            accuracy = f"{values['accuracy']:.3f}" if values["accuracy"] is not None else "not available"
+            parse_rate = f"{values['parse_rate']:.3f}" if values["parse_rate"] is not None else "not available"
+            lines.append(f"| {pair} | {values['examples']} | {values['answers']} | {accuracy} | {parse_rate} |")
+        lines += [
+            "",
+            "| Pair | Question | Answers | Accuracy |",
+            "| --- | --- | ---: | ---: |",
+        ]
+        for pair, values in result["by_pair"].items():
+            for qid, question in values["by_question"].items():
+                accuracy = (
+                    f"{question['accuracy']:.3f}"
+                    if question["accuracy"] is not None
+                    else "not available"
+                )
+                lines.append(f"| {pair} | {qid} | {question['n']} | {accuracy} |")
+    lines += [
+        "",
+        "The evaluation uses synthetic charts from one renderer. Do not generalize this result to real-world charts.",
+    ]
     path = out / "report.md"
     write_text_atomically(path, "\n".join(lines) + "\n")
     write_text_atomically(out / "metrics.json", json.dumps(result, indent=2, sort_keys=True) + "\n")
