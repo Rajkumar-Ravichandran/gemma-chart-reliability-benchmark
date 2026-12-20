@@ -70,9 +70,12 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
 
     count = len(labels)
     xs = [left + round((right - left) * (index + 0.5) / count) for index in range(count)]
-    hidden_indices = set(spec.get("hidden_indices", []))
-    if any(not isinstance(index, int) or index < 0 or index >= count for index in hidden_indices):
+    raw_hidden_indices = spec.get("hidden_indices", [])
+    if not isinstance(raw_hidden_indices, list):
+        raise ValueError("hidden_indices must be a list of valid chart positions")
+    if any(type(index) is not int or index < 0 or index >= count for index in raw_hidden_indices):
         raise ValueError("hidden_indices must contain valid chart positions")
+    hidden_indices = set(raw_hidden_indices)
     for index, (x, label) in enumerate(zip(xs, labels)):
         if index in hidden_indices:
             continue
