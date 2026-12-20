@@ -40,6 +40,9 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
     report_path = write_report(score_run(dataset_dir, run_dir), tmp_path / "report")
     report = report_path.read_text()
+    assert "Numeric RMSE" in report
+    assert "Numeric bias (prediction minus gold; positive means overestimation)" in report
+    assert "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions." in report
     assert "not evidence about Gemma 4" in report
     assert "cluster-bootstrap" in report
     assert "Confidence expected calibration error" in report
