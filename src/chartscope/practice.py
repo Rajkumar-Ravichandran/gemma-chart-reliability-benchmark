@@ -35,6 +35,39 @@ def _finite_number(value: Any, location: str) -> float:
     return number
 
 
+def _chart_alt_text(spec: dict[str, Any], example_id: str) -> str:
+    labels = spec.get("labels")
+    values = spec.get("values")
+    hidden_indices = spec.get("hidden_indices", [])
+    if (
+        not isinstance(labels, list)
+        or not labels
+        or any(not isinstance(label, str) or not label for label in labels)
+        or not isinstance(values, list)
+        or len(values) != len(labels)
+        or not isinstance(hidden_indices, list)
+        or any(
+            isinstance(index, bool)
+            or not isinstance(index, int)
+            or not 0 <= index < len(labels)
+            for index in hidden_indices
+        )
+    ):
+        raise ValueError(f"{example_id} has invalid chart values for accessible description")
+
+    hidden = set(hidden_indices)
+    visible_bars = [
+        f"{label}: {_finite_number(value, f'{example_id} chart value'):g}"
+        for index, (label, value) in enumerate(zip(labels, values, strict=True))
+        if index not in hidden
+    ]
+    description = "Bar chart. Visible categories and values: " + "; ".join(visible_bars) + "."
+    hidden_labels = [label for index, label in enumerate(labels) if index in hidden]
+    if hidden_labels:
+        description += " Hidden categories and bars: " + ", ".join(hidden_labels) + "."
+    return description
+
+
 def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[dict[str, Any]]:
     """Load matched answerability triplets and embed their local chart images."""
     if isinstance(groups, bool) or not isinstance(groups, int) or not 1 <= groups <= MAX_GROUPS:
@@ -93,6 +126,8 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
             answers = gold_row.get("answers")
             image_path = input_row.get("image")
             spec = gold_row.get("chart_spec")
+            if not isinstance(spec, dict):
+                raise ValueError(f"{input_row['example_id']} has no chart specification")
             if not isinstance(questions, list) or len(questions) != 1:
                 raise ValueError(f"{input_row['example_id']} must have one answerability question")
             question = questions[0]
@@ -121,7 +156,7 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
                 "condition_label": CONDITION_LABELS[condition],
                 "question": question["text"],
                 "image": f"data:image/png;base64,{image_data}",
-                "alt": "Synthetic bar chart. Inspect the bars and labels to answer the question.",
+                "alt": _chart_alt_text(spec, input_row["example_id"]),
                 "requires_abstention": requires_abstention,
                 "answer": None,
                 "counterfactual_answer": None,
@@ -143,8 +178,6 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
                 case["alternate_answer"] = _finite_number(
                     gold_row.get("counterfactual_answer"), f"{input_row['example_id']} counterfactual value"
                 )
-            if not isinstance(spec, dict):
-                raise ValueError(f"{input_row['example_id']} has no chart specification")
             labels = spec.get("labels")
             hidden_indices = spec.get("hidden_indices", [])
             if not isinstance(labels, list) or not isinstance(hidden_indices, list):
@@ -202,6 +235,7 @@ function render() {
   $('previous').disabled = current === 0;
   $('next').disabled = current === cases.length - 1;
   $('next').textContent = current === cases.length - 1 ? 'Last case' : 'Next case';
+  $('review').disabled = completed === 0;
   updateSummary();
 }
 function showFeedback(item, response) {
