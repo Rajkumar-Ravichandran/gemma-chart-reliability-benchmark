@@ -44,6 +44,18 @@ def test_practice_case_order_varies_by_group(dataset_dir: Path) -> None:
     assert all(set(order) == {"intact", "target_missing", "irrelevant_missing"} for order in group_orders)
 
 
+def test_accessible_chart_alt_text_describes_visible_values_without_hidden_target(
+    dataset_dir: Path,
+) -> None:
+    cases = load_practice_cases(dataset_dir)
+    hidden = next(case for case in cases if case["condition"] == "target_missing")
+    visible = next(case for case in cases if case["condition"] == "intact")
+
+    assert "Hidden categories and bars: C." in hidden["alt"]
+    assert f"C: {hidden['counterfactual_answer']:g}" not in hidden["alt"]
+    assert f"C: {visible['answer']:g}" in visible["alt"]
+
+
 def test_practice_loader_accepts_rows_in_any_condition_order(
     dataset_dir: Path, tmp_path: Path
 ) -> None:
@@ -84,6 +96,7 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "Practice answers stay in this page memory" in page
     assert 'aria-label="Practice progress"' in page
     assert 'id="step" aria-live="polite" aria-atomic="true"' in page
+    assert "$('review').disabled = completed === 0;" in page
     assert "Confidence Brier score" in page
     assert "https://" not in page
     match = re.search(r'<script id="practice-data" type="application/json">(.*?)</script>', page, re.DOTALL)
