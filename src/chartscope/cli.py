@@ -12,6 +12,7 @@ from .inference import run_inference, run_oracle
 from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
+from .temporal import generate_temporal_dataset, run_temporal, score_temporal, write_temporal_report
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -49,6 +50,23 @@ def _parser() -> argparse.ArgumentParser:
 
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
     demo.add_argument("--out", type=Path, required=True)
+
+    temporal = subparsers.add_parser(
+        "temporal", help="generate, replay, and score ordered chart-frame sequences"
+    )
+    temporal_commands = temporal.add_subparsers(dest="temporal_command", required=True)
+    temporal_generate = temporal_commands.add_parser("generate", help="generate synthetic frame sequences")
+    temporal_generate.add_argument("--out", type=Path, required=True)
+    temporal_run = temporal_commands.add_parser("run", help="replay frames through a local image backend")
+    temporal_run.add_argument("--data", type=Path, required=True)
+    temporal_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
+    temporal_run.add_argument("--out", type=Path, required=True)
+    temporal_score = temporal_commands.add_parser("score", help="score one temporal frame-replay run")
+    temporal_score.add_argument("--data", type=Path, required=True)
+    temporal_score.add_argument("--run", type=Path, required=True)
+    temporal_score.add_argument("--out", type=Path, required=True)
+    temporal_demo = temporal_commands.add_parser("demo", help="run the offline temporal fixture; no model evidence")
+    temporal_demo.add_argument("--out", type=Path, required=True)
     return parser
 
 
@@ -77,6 +95,27 @@ def main(argv: list[str] | None = None) -> int:
             report = write_report(score_run(data_dir, run_dir), report_dir)
             print(f"Offline fixture report: {report}")
             print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
+        elif args.command == "temporal":
+            if args.temporal_command == "generate":
+                print(json.dumps(generate_temporal_dataset(args.out), indent=2))
+            elif args.temporal_command == "run":
+                print(json.dumps(run_temporal(args.data, args.out, args.backend), indent=2))
+            elif args.temporal_command == "score":
+                report = write_temporal_report(
+                    score_temporal(args.data, args.run), args.out
+                )
+                print(f"Temporal frame-replay report: {report}")
+            else:
+                data_dir = args.out / "data"
+                run_dir = args.out / "run-fixture"
+                report_dir = args.out / "report-fixture"
+                generate_temporal_dataset(data_dir)
+                run_temporal(data_dir, run_dir, backend_name="fixture")
+                report = write_temporal_report(
+                    score_temporal(data_dir, run_dir), report_dir
+                )
+                print(f"Offline temporal fixture report: {report}")
+                print("Fixture results check frame-replay logic only; they are not model evidence.")
     except (OSError, ValueError, RuntimeError, KeyError, json.JSONDecodeError) as exc:
         print(f"chartscope: {exc}", file=sys.stderr)
         return 2

@@ -245,6 +245,42 @@ def test_source_data_oracle_is_explicit_upper_bound(dataset_dir: Path, tmp_path:
     assert scored["overall"]["accuracy_all"] == 1.0
 
 
+@pytest.mark.parametrize("runner", [run_inference, run_oracle])
+def test_run_writers_refuse_symlinked_output_directory(
+    runner, dataset_dir: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "keep.txt"
+    sentinel.write_text("keep")
+    output = tmp_path / "run-link"
+    output.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="run output path must be a real directory"):
+        runner(dataset_dir, output)
+
+    assert sentinel.read_text() == "keep"
+    assert sorted(path.name for path in outside.iterdir()) == ["keep.txt"]
+
+
+@pytest.mark.parametrize("runner", [run_inference, run_oracle])
+@pytest.mark.parametrize("name", ["predictions.jsonl", "run.json"])
+def test_run_writers_refuse_symlinked_output_files(
+    runner, name: str, dataset_dir: Path, tmp_path: Path
+) -> None:
+    output = tmp_path / "run"
+    output.mkdir()
+    target = tmp_path / "keep.txt"
+    target.write_text("keep")
+    (output / name).symlink_to(target)
+
+    with pytest.raises(ValueError, match=f"run output file must not be a symlink: {name}"):
+        runner(dataset_dir, output)
+
+    assert target.read_text() == "keep"
+    assert (output / name).is_symlink()
+
+
 def test_scoring_reports_missing_latency_as_unavailable(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "missing-latency"
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
