@@ -275,6 +275,15 @@ def test_chart_alt_text_does_not_disclose_hidden_values() -> None:
     assert "91" not in alt
 
 
+def test_chart_alt_text_ignores_invalid_boolean_hidden_index() -> None:
+    alt = _chart_alt_text(
+        {"chart_family": "bar", "task_family": "answerability", "example_id": "chart-4"},
+        {"labels": ["A", "B"], "values": [10, 91], "hidden_indices": [True]},
+    )
+
+    assert alt == "Bar chart for answerability task (chart-4)."
+
+
 def test_answerability_report_labels_abstentions_and_limits(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "answerability-run"
     run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")

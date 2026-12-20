@@ -67,7 +67,12 @@ def _chart_alt_text(row: dict[str, Any], chart_spec: dict[str, Any] | None) -> s
         if not math.isfinite(scale):
             return description
         points = []
-        hidden = set(chart_spec.get("hidden_indices", []))
+        raw_hidden = chart_spec.get("hidden_indices", [])
+        if not isinstance(raw_hidden, list) or any(
+            type(index) is not int or index < 0 or index >= len(labels) for index in raw_hidden
+        ):
+            return description
+        hidden = set(raw_hidden)
         for index, (label, value) in enumerate(zip(labels, values)):
             if index in hidden:
                 points.append(f"{_alt_text_value(label)}: hidden")
