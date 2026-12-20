@@ -533,8 +533,9 @@ def write_temporal_report(scored: dict[str, Any], output_dir: str | Path) -> Pat
         "|---|---:|---:|---:|---:|---:|",
     ]
     for clip in scored["clips"]:
+        clip_id = _markdown_table_cell(str(clip["clip_id"]))
         lines.append(
-            f"| `{clip['clip_id']}` | {clip['frame_count']} | {_fmt(clip['frame_accuracy'])} | "
+            f"| {clip_id} | {clip['frame_count']} | {_fmt(clip['frame_accuracy'])} | "
             f"{clip['gold_event_count']} | {clip['predicted_transition_count']} | "
             f"{clip['false_transition_count']} |"
         )
@@ -555,3 +556,14 @@ def write_temporal_report(scored: dict[str, Any], output_dir: str | Path) -> Pat
 
 def _fmt(value: float | None) -> str:
     return "not available" if value is None else f"{value:.3f}"
+
+
+def _markdown_table_cell(value: str) -> str:
+    """Encode untrusted identifiers so they cannot change Markdown table shape."""
+    return (
+        value.replace("&", "&amp;")
+        .replace("|", "&#124;")
+        .replace("`", "&#96;")
+        .replace("\r", "&#10;")
+        .replace("\n", "&#10;")
+    )

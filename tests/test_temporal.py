@@ -229,3 +229,19 @@ def test_temporal_report_rejects_symlink_output_file(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="must be a regular file"):
         write_temporal_report(scored, report_dir)
     assert outside.read_text(encoding="utf-8") == "keep"
+
+
+def test_temporal_report_keeps_untrusted_clip_ids_inside_one_table_cell(tmp_path: Path) -> None:
+    dataset = tmp_path / "data"
+    run = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    generate_temporal_dataset(dataset)
+    run_temporal(dataset, run)
+    scored = score_temporal(dataset, run)
+    scored["clips"][0]["clip_id"] = "bad|row`\ninjected"
+
+    report = write_temporal_report(scored, report_dir).read_text(encoding="utf-8")
+
+    assert "| bad&#124;row&#96;&#10;injected |" in report
+    assert "| bad|row`" not in report
+    assert "\n| injected |" not in report
