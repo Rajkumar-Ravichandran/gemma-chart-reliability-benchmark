@@ -73,6 +73,26 @@ chartscope score --data ./artifacts/data --run ./artifacts/run-oracle --out ./ar
 
 Question-only sends the exact questions without an image. Wrong-image pairs each question with another chart of the same family and visual style preset. The `oracle` command uses source answers as a scoring upper bound; it is explicitly not image-only inference or a model competitor.
 
+## Temporal chart update evaluation
+
+ChartScope can also measure state updates across a short ordered sequence of chart images. The benchmark generates three synthetic clips: a value increase, a value decrease, and an unchanged value. It stores frame inputs separately from gold labels and scores frame accuracy, detected transitions, stale values after a change, and delay to a correct update. Each frame is sent as an independent image request to the selected local backend. This measures sequential frame replay; it does not measure native video input, audio, streaming, or live turn-taking.
+
+Run the complete offline fixture without model weights:
+
+```bash
+chartscope temporal demo --out ./artifacts/temporal-demo
+```
+
+The resulting Markdown report labels fixture output as a pipeline check, not model evidence. To use a local image model, generate the data and select `mlx` or `magnitude`:
+
+```bash
+chartscope temporal generate --out ./artifacts/temporal-data
+chartscope temporal run --data ./artifacts/temporal-data --backend mlx --out ./artifacts/temporal-run
+chartscope temporal score --data ./artifacts/temporal-data --run ./artifacts/temporal-run --out ./artifacts/temporal-report
+```
+
+The MLX backend needs the optional model dependencies and the model checkpoint described above. The Magnitude backend must be running locally. Neither backend sends data to a hosted API.
+
 ## What is generated
 
 The dataset has bar, line, and numeric-x scatter charts. Each chart receives four questions: numeric value lookup and maximum-position reading, plus trend direction and maximum-minus-minimum calculation. The calculation question does not identify the maximum/minimum positions. Scatter values have a generated positive or negative numeric association with noise, including non-monotonic points. Data is generated without ties; evaluation includes held-out visual style presets from the same renderer, answer-preserving appearance changes, and a clearly labeled ×2 axis-scale transformation. The evaluation split contains 360 charts and 1,440 questions across 20 independent source seeds per chart family.
