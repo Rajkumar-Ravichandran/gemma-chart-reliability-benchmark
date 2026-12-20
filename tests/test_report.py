@@ -160,6 +160,29 @@ def test_report_preflights_gallery_before_removing_existing_images(
     assert all(path.read_text() == f"keep {path.name}" for path in existing_outputs.values())
 
 
+def test_report_preserves_existing_outputs_when_source_gallery_image_is_missing(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    gallery_dir = report_dir / "gallery"
+    gallery_dir.mkdir(parents=True)
+    existing_image = gallery_dir / "saved.png"
+    existing_image.write_bytes(b"previous gallery")
+    existing_report = report_dir / "report.md"
+    existing_report.write_text("previous report", encoding="utf-8")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    for row in scored["rows"]:
+        row["image"] = "missing-source.png"
+
+    with pytest.raises(FileNotFoundError):
+        write_report(scored, report_dir)
+
+    assert existing_image.read_bytes() == b"previous gallery"
+    assert existing_report.read_text(encoding="utf-8") == "previous report"
+
+
 @pytest.mark.parametrize("name", ["metrics.json", "scored_examples.jsonl", "report.md"])
 def test_report_refuses_symlinked_output_files_before_writing(
     dataset_dir: Path, tmp_path: Path, name: str
