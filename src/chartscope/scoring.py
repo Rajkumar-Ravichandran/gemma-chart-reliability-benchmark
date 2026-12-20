@@ -196,6 +196,10 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     parsed = [row for row in rows if row["parse_ok"]]
     attempted = [row for row in parsed if not row["abstain"]]
     numeric = [row for row in attempted if row["answer_type"] == "numeric" and row["absolute_error"] is not None]
+    signed_numeric_errors = [
+        float(_canonical(row["prediction"], "numeric")) - float(_canonical(row["gold"], "numeric"))
+        for row in numeric
+    ]
     confidence_rows = [row for row in attempted if row["confidence"] is not None]
     confidence_calibration = _confidence_calibration(confidence_rows)
     confidence_risk_coverage = _risk_coverage(confidence_rows)
@@ -234,6 +238,13 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "accuracy_all": sum(row["correct"] for row in rows) / n if n else None,
         "numeric_mae": sum(row["absolute_error"] for row in numeric) / len(numeric) if numeric else None,
+        "numeric_rmse": (
+            math.sqrt(sum(error**2 for error in signed_numeric_errors) / len(signed_numeric_errors))
+            if signed_numeric_errors else None
+        ),
+        "numeric_bias": (
+            sum(signed_numeric_errors) / len(signed_numeric_errors) if signed_numeric_errors else None
+        ),
         "numeric_n": len(numeric),
         "confidence_brier_answered": sum((row["confidence"] - float(row["correct"])) ** 2 for row in confidence_rows) / len(confidence_rows) if confidence_rows else None,
         "confidence_answered_n": len(confidence_rows),

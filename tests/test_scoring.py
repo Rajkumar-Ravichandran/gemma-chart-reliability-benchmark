@@ -54,6 +54,24 @@ def test_scatter_direction_sensitivity_reports_secondary_rescues() -> None:
     }
 
 
+def test_numeric_summary_reports_absolute_and_directional_error() -> None:
+    summary = _summary([
+        {"example_id": "a", "question_id": "q", "chart_family": "bar", "source_seed": 1,
+         "style_preset": "plain", "parse_ok": True, "abstain": False, "answer_type": "numeric",
+         "correct": False, "absolute_error": 2.0, "prediction": 8.0, "gold": 10.0,
+         "confidence": 0.5, "latency_seconds": None, "inference_error": None},
+        {"example_id": "b", "question_id": "q", "chart_family": "bar", "source_seed": 2,
+         "style_preset": "plain", "parse_ok": True, "abstain": False, "answer_type": "numeric",
+         "correct": False, "absolute_error": 5.0, "prediction": 15.0, "gold": 10.0,
+         "confidence": 0.5, "latency_seconds": None, "inference_error": None},
+    ])
+
+    assert summary["numeric_n"] == 2
+    assert summary["numeric_mae"] == pytest.approx(3.5)
+    assert summary["numeric_rmse"] == pytest.approx((14.5) ** 0.5)
+    assert summary["numeric_bias"] == pytest.approx(1.5)
+
+
 def test_confidence_calibration_reports_equal_width_bins_and_weighted_error() -> None:
     rows = [
         {"confidence": 0.2, "correct": True},

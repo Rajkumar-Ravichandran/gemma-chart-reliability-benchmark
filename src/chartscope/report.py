@@ -186,6 +186,8 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| Coverage | {_fmt(overall['coverage'])} |",
         f"| Explicit abstention rate | {_fmt(overall['abstention_rate'])} |",
         f"| Numeric MAE | {_fmt(overall['numeric_mae'])} (n={overall['numeric_n']}) |",
+        f"| Numeric RMSE | {_fmt(overall['numeric_rmse'])} (n={overall['numeric_n']}) |",
+        f"| Numeric bias (prediction minus gold; positive means overestimation) | {_fmt(overall['numeric_bias'])} (n={overall['numeric_n']}) |",
         f"| Confidence Brier score (attempted answers only) | {_fmt(overall['confidence_brier_answered'])} (n={overall['confidence_answered_n']}) |",
         f"| Confidence expected calibration error (10 equal-width bins; attempted answers) | {_fmt(overall['confidence_calibration']['expected_calibration_error'])} (n={overall['confidence_calibration']['n']}) |",
         f"| Confidence risk-coverage area (attempted answers; lower is better) | {_fmt(overall['confidence_risk_coverage']['area_under_risk_coverage'])} (n={overall['confidence_risk_coverage']['n']}; base risk={_fmt(overall['confidence_risk_coverage']['base_risk'])}) |",
@@ -193,6 +195,10 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
         f"| Independent source seed clusters | {overall['source_seed_clusters']} |",
         f"| Visual style presets | {overall['style_presets']} |",
+        "",
+        "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions. "
+        "Abstentions and invalid numeric responses are excluded. Bias is prediction minus gold; "
+        "positive bias means overestimation.",
         "",
         "## Scatter direction sensitivity (secondary)",
         "",
@@ -206,11 +212,11 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         "",
         "## Task families",
         "",
-        "| Task family | n | Accuracy (all) | Coverage | Numeric MAE |",
-        "|---|---:|---:|---:|---:|",
+        "| Task family | n | Numeric n | Accuracy (all) | Coverage | Numeric MAE | Numeric RMSE | Numeric bias |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, values in scored["slices"]["task_family"].items():
-        lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} | {_fmt(values['numeric_mae'])} |")
+        lines.append(f"| {name} | {values['n']} | {values['numeric_n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} | {_fmt(values['numeric_mae'])} | {_fmt(values['numeric_rmse'])} | {_fmt(values['numeric_bias'])} |")
     answerability = overall.get("answerability")
     if answerability:
         lines.extend([
