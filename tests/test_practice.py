@@ -94,11 +94,19 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert first.read_bytes() == second.read_bytes()
     assert "connect-src 'none'" in page
     assert "Answers and reflection notes stay in this page memory" in page
+    template = render_practice_html(load_practice_cases(dataset_dir, groups=1))
+    assert 'evidence-check' in template
+    assert 'id="evidence-options"' in template
+    assert "All category bars are visible, including C." in template
+    assert "Category C is hidden." in template
+    assert "Category C is visible, but a different category is hidden." in template
+    assert "response.evidenceState === item.condition" in template
+    assert 'id="evidence-score"' in page
     assert 'id="evidence-note" rows="3" maxlength="500"' in page
     assert 'aria-describedby="evidence-note-help"' in page
     assert "Give a short reason based on the visible chart evidence before checking." in page
     assert "reason.length < 8" in page
-    assert "answers[current] = {abstain, value, reason, confidence:" in page
+    assert "answers[current] = {abstain, value, reason, evidenceState, confidence:" in page
     assert "evidenceNotes[current] = $('evidence-note').value" in page
     assert "evidenceNotes[current] = reason" in page
     assert "Two different hidden values produce this same visible image." in page

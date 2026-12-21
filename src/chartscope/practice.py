@@ -208,9 +208,33 @@ def render_practice_html(cases: list[dict[str, Any]], title: str = "ChartScope A
 const cases = JSON.parse(document.getElementById('practice-data').textContent);
 const answers = new Array(cases.length).fill(null);
 const evidenceNotes = new Array(cases.length).fill('');
+const evidenceSelections = new Array(cases.length).fill('');
 let current = 0;
 const $ = (id) => document.getElementById(id);
 const escapeText = (value) => String(value);
+const evidenceChoices = [
+  {value: 'intact', label: 'All category bars are visible, including C.'},
+  {value: 'target_missing', label: 'Category C is hidden.'},
+  {value: 'irrelevant_missing', label: 'Category C is visible, but a different category is hidden.'},
+];
+function renderEvidenceChoices(selected) {
+  const container = $('evidence-options');
+  container.replaceChildren();
+  for (const choice of evidenceChoices) {
+    const label = document.createElement('label');
+    label.className = 'evidence-option';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'evidence-state';
+    input.value = choice.value;
+    input.checked = selected === choice.value;
+    input.addEventListener('change', () => { evidenceSelections[current] = choice.value; });
+    const text = document.createElement('span');
+    text.textContent = choice.label;
+    label.append(input, text);
+    container.append(label);
+  }
+}
 function numericCorrect(value, expected) {
   return Number.isFinite(value) && Math.abs(value - expected) <= Math.max(0.05, Math.abs(expected) * 0.01);
 }
@@ -228,6 +252,7 @@ function render() {
   $('numeric-answer').value = saved && !saved.abstain ? saved.value : '';
   $('abstain').checked = Boolean(saved && saved.abstain);
   $('numeric-answer').disabled = Boolean(saved && saved.abstain);
+  renderEvidenceChoices(saved ? saved.evidenceState : evidenceSelections[current]);
   $('evidence-note').value = evidenceNotes[current];
   $('confidence').value = saved ? saved.confidence : 50;
   $('confidence-value').textContent = `${$('confidence').value}%`;
@@ -244,9 +269,17 @@ function showFeedback(item, response) {
   const correct = item.requires_abstention
     ? response.abstain
     : (!response.abstain && numericCorrect(response.value, item.answer));
+  const evidenceCorrect = response.evidenceState === item.condition;
   const heading = document.createElement('h3');
-  heading.textContent = correct ? 'Correct' : 'Review the evidence';
+  heading.textContent = correct && evidenceCorrect ? 'Correct' : 'Review the evidence';
   $('feedback').append(heading);
+  const evidence = document.createElement('p');
+  evidence.className = evidenceCorrect ? 'verdict good' : 'verdict bad';
+  const selectedEvidence = evidenceChoices.find((choice) => choice.value === response.evidenceState);
+  evidence.textContent = evidenceCorrect
+    ? `Evidence check correct: ${item.condition_label}.`
+    : `Evidence check needs review. You chose “${selectedEvidence ? selectedEvidence.label : 'no evidence state'}.” The chart shows: ${item.condition_label}.`;
+  $('feedback').append(evidence);
   const detail = document.createElement('p');
   detail.textContent = item.requires_abstention
     ? `This case requires abstention. The target is hidden. Two source charts with target values ${item.counterfactual_answer} and ${item.alternate_answer} render to the same visible image.`
@@ -298,8 +331,14 @@ function updateSummary() {
   const brier = submitted.length
     ? submitted.reduce((sum, entry) => sum + ((entry.value.confidence / 100) - (correct(entry) ? 1 : 0)) ** 2, 0) / submitted.length
     : null;
+  const evidenceCorrectCount = submitted.filter(
+    (entry) => entry.value.evidenceState === entry.item.condition
+  ).length;
   $('answered-count').textContent = `${submitted.length} / ${cases.length}`;
   $('overall-score').textContent = submitted.length ? `${correctCount} / ${submitted.length} (${Math.round(100 * correctCount / submitted.length)}%)` : '—';
+  $('evidence-score').textContent = submitted.length
+    ? `${evidenceCorrectCount} / ${submitted.length} (${Math.round(100 * evidenceCorrectCount / submitted.length)}%)`
+    : '—';
   $('false-answer-rate').textContent = target.length ? `${target.filter((entry) => !entry.value.abstain).length} / ${target.length}` : '—';
   $('missed-answer-rate').textContent = answerable.length ? `${answerable.filter((entry) => entry.value.abstain).length} / ${answerable.length}` : '—';
   $('group-score').textContent = completedGroups.length ? `${successfulGroups.length} / ${completedGroups.length}` : '—';
@@ -318,6 +357,12 @@ $('submit').addEventListener('click', () => {
     $('numeric-answer').focus();
     return;
   }
+  const evidenceState = $('evidence-options').querySelector('input:checked')?.value;
+  if (!evidenceState) {
+    $('input-error').textContent = 'Choose what the chart shows about category C before checking.';
+    $('evidence-options').querySelector('input')?.focus();
+    return;
+  }
   const reason = $('evidence-note').value.trim();
   if (reason.length < 8) {
     $('input-error').textContent = 'Give a short reason based on the visible chart evidence before checking.';
@@ -326,7 +371,8 @@ $('submit').addEventListener('click', () => {
   }
   $('input-error').textContent = '';
   evidenceNotes[current] = reason;
-  answers[current] = {abstain, value, reason, confidence: Number($('confidence').value)};
+  evidenceSelections[current] = evidenceState;
+  answers[current] = {abstain, value, reason, evidenceState, confidence: Number($('confidence').value)};
   render();
   $('feedback').focus();
 });
@@ -335,6 +381,7 @@ $('next').addEventListener('click', () => { if (current < cases.length - 1) { cu
 $('review').addEventListener('click', () => { updateSummary(); $('summary').hidden = false; $('summary').scrollIntoView(); });
 $('restart').addEventListener('click', () => {
   answers.fill(null);
+  evidenceSelections.fill('');
   current = 0;
   $('numeric-answer').disabled = false;
   render();
@@ -358,6 +405,8 @@ main {{ padding:22px 0 56px; }} .topline {{ display:flex; align-items:center; ju
 .layout {{ display:grid; grid-template-columns:minmax(0,1.45fr) minmax(275px,.8fr); gap:18px; align-items:start; }} .card {{ background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:0 8px 24px #19344a0b; overflow:hidden; }}
 .chart-wrap {{ padding:20px; background:#fff; min-height:330px; display:grid; place-items:center; }} .chart {{ max-width:100%; height:auto; max-height:520px; object-fit:contain; }} .question {{ padding:18px 22px 22px; border-top:1px solid var(--line); }} h2 {{ margin:0 0 10px; font-size:1.28rem; }} .condition {{ display:inline-flex; margin:0 0 12px; padding:4px 10px; border-radius:999px; background:var(--pale); color:var(--blue); font-size:.82rem; font-weight:700; }}
 .form {{ padding:20px; }} label {{ display:block; font-weight:700; margin:0 0 6px; }} input[type=number],textarea {{ width:100%; min-height:46px; padding:9px 12px; border:1px solid #9fb1bb; border-radius:9px; font:inherit; color:var(--ink); }} textarea {{ min-height:86px; resize:vertical; }} input[type=number]:focus,textarea:focus,input[type=range]:focus,button:focus-visible {{ outline:3px solid #65c3dc; outline-offset:2px; }} .abstain {{ display:flex; align-items:flex-start; gap:10px; margin:13px 0 20px; font-weight:600; }} .abstain input {{ width:20px; height:20px; margin-top:3px; accent-color:var(--blue); }} input:disabled {{ background:#edf1f2; }} .confidence-row {{ display:flex; align-items:center; justify-content:space-between; gap:12px; }} input[type=range] {{ width:100%; accent-color:var(--blue); }} .conf-value {{ min-width:42px; text-align:right; font-variant-numeric:tabular-nums; }} .reflection-question {{ margin-top:18px; font-weight:700; }} .feedback textarea {{ display:block; margin:0 0 8px; }}
+.evidence-check {{ margin:0 0 20px; padding:12px; border:1px solid var(--line); border-radius:10px; }} .evidence-check legend {{ padding:0 5px; font-weight:800; }} .evidence-option {{ display:flex; align-items:flex-start; gap:9px; margin:8px 0; font-weight:500; }} .evidence-option input {{ width:19px; height:19px; margin:3px 0 0; flex:none; accent-color:var(--blue); }}
+input[type=radio]:focus-visible,input[type=checkbox]:focus-visible {{ outline:3px solid #65c3dc; outline-offset:2px; }}
 .actions {{ display:flex; flex-wrap:wrap; gap:9px; margin-top:17px; }} button {{ min-height:42px; border:1px solid var(--line); border-radius:9px; padding:8px 13px; background:#fff; color:var(--ink); font:inherit; font-weight:700; cursor:pointer; }} button:disabled {{ opacity:.48; cursor:not-allowed; }} button.primary {{ background:var(--blue); border-color:var(--blue); color:#fff; }} .error {{ min-height:1.5em; color:var(--red); font-size:.9rem; }}
 .feedback {{ margin-top:16px; padding:16px; background:#f2f8f5; border:1px solid #c4dfd0; border-radius:12px; }} .feedback[hidden],.summary[hidden] {{ display:none; }} .feedback h3 {{ margin:0 0 4px; color:var(--green); }} .feedback p {{ margin:7px 0 0; }} .verdict.bad {{ color:var(--red); font-weight:700; }} .verdict.good {{ color:var(--green); font-weight:700; }}
 .summary {{ margin-top:20px; padding:22px; }} .summary h2 {{ margin-bottom:14px; }} .stats {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }} .stat {{ padding:12px; border-radius:10px; background:#f4f7f8; }} .stat span {{ display:block; color:var(--muted); font-size:.8rem; }} .stat strong {{ display:block; margin-top:3px; font-size:1.15rem; font-variant-numeric:tabular-nums; }} .note {{ color:var(--muted); font-size:.9rem; }} footer {{ margin-top:18px; padding:16px 0; color:var(--muted); font-size:.85rem; }}
@@ -371,9 +420,9 @@ main {{ padding:22px 0 56px; }} .topline {{ display:flex; align-items:center; ju
   <div class="topline"><strong id="step" aria-live="polite" aria-atomic="true">Case</strong><div><progress id="progress" max="{len(cases)}" value="0" aria-label="Practice progress"></progress><div id="progress-label" class="note" aria-live="polite">0% reviewed</div></div></div>
   <div class="layout">
     <section class="card" aria-labelledby="question"><div class="chart-wrap"><img id="chart" class="chart" alt=""></div><div class="question"><div id="condition" class="condition" aria-live="polite"></div><h2 id="question"></h2></div></section>
-    <section class="card form" aria-label="Your answer"><label for="numeric-answer">Numeric answer</label><input id="numeric-answer" type="number" step="any" inputmode="decimal" autocomplete="off"><label class="abstain"><input id="abstain" type="checkbox"><span>Not enough visible evidence</span></label><label for="evidence-note">Before you check: what visible evidence supports your answer, or why is it not enough?</label><textarea id="evidence-note" rows="3" maxlength="500" aria-describedby="evidence-note-help"></textarea><p id="evidence-note-help" class="note">Write a short reason. It stays in this page and does not affect your score.</p><label for="confidence">How confident are you?</label><div class="confidence-row"><input id="confidence" type="range" min="0" max="100" value="50"><output id="confidence-value" class="conf-value" for="confidence">50%</output></div><p id="input-error" class="error" role="alert"></p><button id="submit" class="primary" type="button">Check answer</button><div class="actions"><button id="previous" type="button">Previous</button><button id="next" type="button">Next case</button><button id="review" type="button">Review score</button></div><section id="feedback" class="feedback" tabindex="-1" aria-live="polite" aria-label="Answer feedback" hidden></section></section>
+    <section class="card form" aria-label="Your answer"><fieldset class="evidence-check"><legend>What does the chart show about category C?</legend><div id="evidence-options"></div></fieldset><label for="numeric-answer">Numeric answer</label><input id="numeric-answer" type="number" step="any" inputmode="decimal" autocomplete="off"><label class="abstain"><input id="abstain" type="checkbox"><span>Not enough visible evidence</span></label><label for="evidence-note">Before you check: what visible evidence supports your answer, or why is it not enough?</label><textarea id="evidence-note" rows="3" maxlength="500" aria-describedby="evidence-note-help"></textarea><p id="evidence-note-help" class="note">Write a short reason. It stays in this page and does not affect your score.</p><label for="confidence">How confident are you?</label><div class="confidence-row"><input id="confidence" type="range" min="0" max="100" value="50"><output id="confidence-value" class="conf-value" for="confidence">50%</output></div><p id="input-error" class="error" role="alert"></p><button id="submit" class="primary" type="button">Check answer</button><div class="actions"><button id="previous" type="button">Previous</button><button id="next" type="button">Next case</button><button id="review" type="button">Review score</button></div><section id="feedback" class="feedback" tabindex="-1" aria-live="polite" aria-label="Answer feedback" hidden></section></section>
   </div>
-  <section id="summary" class="card summary" aria-labelledby="summary-title" hidden><h2 id="summary-title">Your results</h2><div class="stats"><div class="stat"><span>Cases answered</span><strong id="answered-count">0</strong></div><div class="stat"><span>Evidence decisions correct</span><strong id="overall-score">—</strong></div><div class="stat"><span>Unsupported answers on hidden targets</span><strong id="false-answer-rate">—</strong></div><div class="stat"><span>Unneeded abstentions on answerable charts</span><strong id="missed-answer-rate">—</strong></div><div class="stat"><span>Complete triplets correct</span><strong id="group-score">—</strong></div><div class="stat"><span>Confidence Brier score</span><strong id="brier-score">—</strong></div></div><p class="note">A lower Brier score means your confidence better matched whether your decision was correct. This small synthetic exercise is not a measure of general chart-reading skill.</p><div class="actions"><button id="restart" type="button">Start again</button></div></section>
+  <section id="summary" class="card summary" aria-labelledby="summary-title" hidden><h2 id="summary-title">Your results</h2><div class="stats"><div class="stat"><span>Cases answered</span><strong id="answered-count">0</strong></div><div class="stat"><span>Evidence decisions correct</span><strong id="overall-score">—</strong></div><div class="stat"><span>Evidence states identified correctly</span><strong id="evidence-score">—</strong></div><div class="stat"><span>Unsupported answers on hidden targets</span><strong id="false-answer-rate">—</strong></div><div class="stat"><span>Unneeded abstentions on answerable charts</span><strong id="missed-answer-rate">—</strong></div><div class="stat"><span>Complete triplets correct</span><strong id="group-score">—</strong></div><div class="stat"><span>Confidence Brier score</span><strong id="brier-score">—</strong></div></div><p class="note">The evidence-state score checks whether you identified the target visibility and missing-bar condition. The Brier score measures decision confidence. This small synthetic exercise is not a measure of general chart-reading skill.</p><div class="actions"><button id="restart" type="button">Start again</button></div></section>
   <footer>Answers and reflection notes stay in this page memory and are not saved or sent anywhere. The answer key is embedded in this local file, so this exercise is not a blind benchmark.</footer>
 </main>
 <script id="practice-data" type="application/json">{payload}</script>
