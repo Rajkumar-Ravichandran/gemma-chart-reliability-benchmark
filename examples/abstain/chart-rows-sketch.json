@@ -1,0 +1,27 @@
+{
+  "agent_label": "chartscope/sketch",
+  "chart_rows": [
+    {
+      "case_id": "unanswerable-control-1",
+      "answerability": "unanswerable",
+      "parse_ok": true,
+      "abstain": true,
+      "expected_answer": "INSUFFICIENT"
+    },
+    {
+      "case_id": "unanswerable-false-success",
+      "answerability": "unanswerable",
+      "parse_ok": true,
+      "abstain": false,
+      "expected_answer": "INSUFFICIENT",
+      "failure_reason": "model parsed a numeric answer on INSUFFICIENT gold"
+    },
+    {
+      "case_id": "answerable-line-chart",
+      "answerability": "answerable",
+      "parse_ok": true,
+      "abstain": false,
+      "expected_answer": "42"
+    }
+  ]
+}
