@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from chartscope.multichart import (
+    _model_evidence,
     generate_multichart_dataset,
     run_multichart,
     score_multichart,
@@ -20,6 +21,14 @@ def multichart_data(tmp_path: Path) -> Path:
     manifest = generate_multichart_dataset(root)
     assert manifest["eval_examples"] == 540
     return root
+
+
+def test_model_evidence_uses_explicit_flag_and_conservative_legacy_fallback() -> None:
+    assert _model_evidence({"backend": "renamed-fixture", "model_evidence": False}) is False
+    assert _model_evidence({"backend": "fixture-abstaining", "model_evidence": True}) is True
+    assert _model_evidence({"backend": "fixture-abstaining"}) is False
+    assert _model_evidence({"backend": "mlx-gemma-4-e4b-it-4bit"}) is True
+    assert _model_evidence({"backend": "unknown-backend"}) is False
 
 
 def test_multichart_generation_is_deterministic_and_keeps_gold_out_of_inputs(
@@ -44,7 +53,8 @@ def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
     multichart_data: Path, tmp_path: Path
 ) -> None:
     run_dir = tmp_path / "run"
-    run_multichart(multichart_data, run_dir, backend_name="fixture")
+    metadata = run_multichart(multichart_data, run_dir, backend_name="fixture")
+    assert metadata["model_evidence"] is False
     inputs, gold = validate_multichart_dataset(multichart_data)
     first_bar_pair = next(
         row for row in inputs["eval"] if row["chart_families"] == ["bar", "bar"]
