@@ -151,6 +151,8 @@ To run the test suite:
 ```bash
 python -m pip install -e '.[dev]'
 pytest
+# Optional: skip the marked offline end-to-end checks for a faster unit-test pass.
+pytest -m 'not integration'
 ```
 
 ## Related portfolio repos
