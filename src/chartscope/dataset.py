@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import random
 import tempfile
@@ -12,11 +13,11 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from PIL import __version__ as pillow_version
+from PIL import Image, ImageChops, ImageFilter, __version__ as pillow_version
 
 from .render import render_chart
 
-PROTOCOL_VERSION = "1.1"
+PROTOCOL_VERSION = "1.2"
 DEV_SEEDS = tuple(range(4))
 TEST_SEEDS = tuple(range(100, 120))
 DEV_STYLES = ("dev_clean", "dev_dark")
@@ -24,6 +25,8 @@ TEST_STYLES = ("eval_reference", "eval_mono", "eval_pastel", "eval_rotated", "ev
 CHART_FAMILIES = ("bar", "line", "scatter")
 NUMERIC_TOLERANCE_ABS = 0.05
 NUMERIC_TOLERANCE_REL = 0.01
+QUALITY_SEEDS = tuple(range(300, 310))
+QUALITY_CONDITIONS = ("native", "downsample_50pct", "jpeg_quality_40", "blur_radius_1")
 
 
 def _rng(seed: int, family: str) -> random.Random:
@@ -38,6 +41,31 @@ def _slope(values: list[float]) -> float:
     numerator = sum((i - mean_x) * (value - mean_y) for i, value in enumerate(values))
     denominator = sum((i - mean_x) ** 2 for i in range(n))
     return numerator / denominator
+
+
+def _quality_stress_variants(native: Image.Image) -> dict[str, Image.Image]:
+    """Build the exact, answer-preserving image variants used by the protocol."""
+    native = native.convert("RGB")
+    jpeg_buffer = io.BytesIO()
+    native.save(
+        jpeg_buffer,
+        format="JPEG",
+        quality=40,
+        subsampling=0,
+        optimize=False,
+        progressive=False,
+    )
+    jpeg_buffer.seek(0)
+    with Image.open(jpeg_buffer) as compressed:
+        jpeg_decoded = compressed.convert("RGB")
+    return {
+        "native": native.copy(),
+        "downsample_50pct": native.resize(
+            (native.width // 2, native.height // 2), Image.Resampling.LANCZOS
+        ).resize(native.size, Image.Resampling.LANCZOS),
+        "jpeg_quality_40": jpeg_decoded,
+        "blur_radius_1": native.filter(ImageFilter.GaussianBlur(radius=1.0)),
+    }
 
 
 def _source_data(seed: int, family: str) -> tuple[list[str], list[int]]:
@@ -233,13 +261,73 @@ def _generate_answerability_suite(root: Path) -> tuple[list[dict[str, Any]], lis
     return input_rows, gold_rows
 
 
+def _generate_quality_stress_suite(root: Path) -> list[dict[str, Any]]:
+    """Generate paired chart images with controlled, answer-preserving degradation."""
+    split = "robustness"
+    inputs: list[dict[str, Any]] = []
+    gold_rows: list[dict[str, Any]] = []
+    for family in CHART_FAMILIES:
+        for seed in QUALITY_SEEDS:
+            labels, values = _source_data(seed, family)
+            questions, answers = _questions(labels, values, family)
+            pair_group = f"{split}-{family}-{seed:04d}"
+            chart_spec = {
+                "chart_family": family,
+                "labels": labels,
+                "values": values,
+                "style_family": "eval_reference",
+                "scale_factor": 1.0,
+            }
+            with tempfile.TemporaryDirectory(prefix="chartscope-quality-") as temporary:
+                source_path = Path(temporary) / "source.png"
+                render_chart(chart_spec, source_path)
+                with Image.open(source_path) as source_image:
+                    native = source_image.convert("RGB")
+                    variants = _quality_stress_variants(native)
+                    for condition in QUALITY_CONDITIONS:
+                        example_id = f"{split}-{family}-{seed:04d}-{condition}"
+                        image_path = Path("images") / split / f"{example_id}.png"
+                        destination = root / image_path
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        variants[condition].save(destination, format="PNG", optimize=False)
+                        inputs.append({
+                            "example_id": example_id,
+                            "split": split,
+                            "chart_family": family,
+                            "source_seed": seed,
+                            "style_preset": "eval_reference",
+                            "stress_condition": condition,
+                            "pair_group_id": pair_group,
+                            "image": image_path.as_posix(),
+                            "questions": questions,
+                        })
+                        gold_rows.append({
+                            "example_id": example_id,
+                            "source_seed": seed,
+                            "style_preset": "eval_reference",
+                            "stress_condition": condition,
+                            "pair_group_id": pair_group,
+                            "transformation": (
+                                "reference" if condition == "native" else "image_degradation"
+                            ),
+                            "scale_factor": 1.0,
+                            "chart_spec": chart_spec,
+                            "source_data": {"labels": labels, "values": values},
+                            "answers": answers,
+                        })
+    _write_jsonl(root / "inputs" / f"{split}.jsonl", inputs)
+    _write_jsonl(root / "gold" / f"{split}.jsonl", gold_rows)
+    return inputs
+
+
 def generate_dataset(output_dir: str | Path) -> dict[str, Any]:
-    """Generate the versioned dev/eval data and write its protocol manifest."""
+    """Generate the versioned dev/eval and paired robustness data."""
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     dev_inputs, _ = _generate_split(root, "dev", DEV_SEEDS, DEV_STYLES)
     eval_inputs, _ = _generate_split(root, "eval", TEST_SEEDS, TEST_STYLES)
     answerability_inputs, _ = _generate_answerability_suite(root)
+    robustness_inputs = _generate_quality_stress_suite(root)
     manifest = {
         "protocol_version": PROTOCOL_VERSION,
         "renderer": "Pillow",
@@ -252,6 +340,13 @@ def generate_dataset(output_dir: str | Path) -> dict[str, Any]:
             "examples": len(answerability_inputs),
             "conditions": ["intact", "target_missing", "irrelevant_missing"],
             "paired_images_certify_ambiguity": True,
+        },
+        "robustness": {
+            "source_seeds": list(QUALITY_SEEDS),
+            "examples": len(robustness_inputs),
+            "conditions": list(QUALITY_CONDITIONS),
+            "paired_answer_preserving_degradation": True,
+            "independent_source_clusters": len(QUALITY_SEEDS) * len(CHART_FAMILIES),
         },
         "numeric_tolerance": {"absolute": NUMERIC_TOLERANCE_ABS, "relative": NUMERIC_TOLERANCE_REL},
         "question_count_per_chart": 4,
@@ -291,6 +386,14 @@ def validate_split_isolation(root: str | Path) -> None:
         raise ValueError(f"Source seeds cross splits: {sorted(dev_seeds & eval_seeds)}")
     if dev_styles & eval_styles:
         raise ValueError(f"Template families cross splits: {sorted(dev_styles & eval_styles)}")
+    answerability_seeds = {
+        row["source_seed"] for row in read_jsonl(base / "inputs" / "answerability.jsonl")
+    }
+    quality_seeds = {
+        row["source_seed"] for row in read_jsonl(base / "inputs" / "robustness.jsonl")
+    }
+    if quality_seeds & (dev_seeds | eval_seeds | answerability_seeds):
+        raise ValueError("Image-quality source seeds must be independent of all other splits")
     for split in ("dev", "eval"):
         inputs = read_jsonl(base / "inputs" / f"{split}.jsonl")
         gold = read_jsonl(base / "gold" / f"{split}.jsonl")
@@ -342,10 +445,86 @@ def validate_split_isolation(root: str | Path) -> None:
                         raise ValueError(
                             f"Pair {pair_id} has an invalid transformed answer for {question_id}"
                         )
-        if any("answers" in row or "source_data" in row or "chart_spec" in row or "transformation" in row or "scale_factor" in row for row in inputs):
+        if any(
+            "answers" in row or "source_data" in row or "chart_spec" in row
+            or "transformation" in row or "scale_factor" in row
+            for row in inputs
+        ):
             raise ValueError(f"Gold/source fields leaked into {split} model inputs")
-
     _validate_answerability_suite(base)
+    _validate_quality_stress(base)
+
+
+def _validate_quality_stress(root: Path) -> None:
+    inputs = read_jsonl(root / "inputs" / "robustness.jsonl")
+    gold = read_jsonl(root / "gold" / "robustness.jsonl")
+    input_by_id = {row.get("example_id"): row for row in inputs}
+    gold_by_id = {row.get("example_id"): row for row in gold}
+    if len(input_by_id) != len(inputs) or len(gold_by_id) != len(gold):
+        raise ValueError("Duplicate image-quality input or gold IDs")
+    if not inputs or set(input_by_id) != set(gold_by_id):
+        raise ValueError("Image-quality input and gold IDs differ or are empty")
+    grouped: dict[str, dict[str, tuple[dict[str, Any], dict[str, Any], Path]]] = defaultdict(dict)
+    for example_id, source in input_by_id.items():
+        label = gold_by_id[example_id]
+        condition = source.get("stress_condition")
+        family = source.get("chart_family")
+        seed = source.get("source_seed")
+        if condition not in QUALITY_CONDITIONS or label.get("stress_condition") != condition:
+            raise ValueError(f"Invalid image-quality condition for {example_id}")
+        if family not in CHART_FAMILIES or type(seed) is not int or seed not in QUALITY_SEEDS:
+            raise ValueError(f"Invalid image-quality source group for {example_id}")
+        expected_pair_id = f"robustness-{family}-{seed:04d}"
+        if label.get("example_id") != example_id or source.get("pair_group_id") != expected_pair_id:
+            raise ValueError(f"Invalid image-quality pair identity for {example_id}")
+        grouping_fields = ("source_seed", "style_preset", "pair_group_id")
+        if any(source.get(field) != label.get(field) for field in grouping_fields):
+            raise ValueError(f"Image-quality grouping metadata differs for {example_id}")
+        gold_only_fields = ("answers", "source_data", "chart_spec", "transformation", "scale_factor")
+        if any(key in source for key in gold_only_fields):
+            raise ValueError(f"Image-quality gold leaked into model input {example_id}")
+        if source.get("split") != "robustness" or not source.get("questions"):
+            raise ValueError(f"Invalid image-quality input record for {example_id}")
+        questions = source["questions"]
+        question_ids = [question.get("id") for question in questions if isinstance(question, dict)]
+        if (
+            len(question_ids) != len(questions)
+            or len(question_ids) != len(set(question_ids))
+            or set(question_ids) != set(label.get("answers", {}))
+        ):
+            raise ValueError(f"Image-quality questions and gold answers differ for {example_id}")
+        if condition in grouped[str(label["pair_group_id"])]:
+            raise ValueError(f"Duplicate image-quality condition in {label['pair_group_id']}")
+        image_path = resolve_dataset_image(root, source["image"])
+        with Image.open(image_path) as image:
+            if image.format != "PNG" or image.size != (960, 640):
+                raise ValueError(f"Image-quality image format or dimensions are invalid for {example_id}")
+            image.verify()
+        grouped[str(label["pair_group_id"])][condition] = (source, label, image_path)
+    if len(grouped) != len(QUALITY_SEEDS) * len(CHART_FAMILIES):
+        raise ValueError("Image-quality suite has an invalid source-group count")
+    expected = set(QUALITY_CONDITIONS)
+    for pair_id, conditions in grouped.items():
+        if set(conditions) != expected:
+            raise ValueError(f"Image-quality pair {pair_id} has missing or extra conditions")
+        reference_input, reference_gold, reference_path = conditions["native"]
+        with Image.open(reference_path) as image:
+            expected_variants = _quality_stress_variants(image.convert("RGB"))
+        for condition, (source, label, image_path) in conditions.items():
+            if source["questions"] != reference_input["questions"]:
+                raise ValueError(f"Image-quality pair {pair_id} changes its questions")
+            same_source = label["source_data"] == reference_gold["source_data"]
+            same_answers = label["answers"] == reference_gold["answers"]
+            if not same_source or not same_answers:
+                raise ValueError(f"Image-quality pair {pair_id} changes its source data or answers")
+            if label["chart_spec"] != reference_gold["chart_spec"]:
+                raise ValueError(f"Image-quality pair {pair_id} changes its chart specification")
+            with Image.open(image_path) as image:
+                actual = image.convert("RGB")
+            if ImageChops.difference(actual, expected_variants[condition]).convert("L").getbbox() is not None:
+                raise ValueError(
+                    f"Image-quality pair {pair_id} has pixels that do not match {condition}"
+                )
 
 
 def _validate_answerability_suite(root: Path) -> None:

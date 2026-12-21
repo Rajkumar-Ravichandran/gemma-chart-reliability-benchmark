@@ -272,13 +272,36 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend(["", "### Visual style preset", "", "| Preset | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
     for name, values in scored["slices"]["style_preset"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} |")
-    pair = overall["paired_consistency"]
+    if scored["run"].get("split") == "robustness":
+        stress = overall["paired_quality_stress"]
+        lines.extend([
+            "",
+            "## Image-quality stress results",
+            "",
+            "Each degraded image uses the same chart data, question, and gold answer as its native paired image. Accuracy and delta use equal weight per complete source chart. The paired source-chart cluster bootstrap resamples whole source charts, not individual questions. A chart with mismatched question IDs is excluded for that condition and reported below.",
+            "",
+            "| Condition | Complete clusters | Excluded clusters | ID mismatches | Questions | Native accuracy | Condition accuracy | Accuracy delta | Paired 95% CI |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+        for name, values in stress["conditions"].items():
+            interval = values["paired_cluster_bootstrap_95_ci"]
+            interval_text = "—" if interval is None else f"[{_fmt(interval[0])}, {_fmt(interval[1])}]"
+            lines.append(
+                f"| {name} | {values['clusters']} | {values['incomplete_clusters']} | "
+                f"{values['question_id_mismatches']} | {values['question_comparisons']} | "
+                f"{_fmt(values['native_accuracy'])} | {_fmt(values['condition_accuracy'])} | "
+                f"{_fmt(values['accuracy_delta'])} | {interval_text} |"
+            )
+    if scored["run"].get("split") != "robustness":
+        pair = overall["paired_consistency"]
+        lines.extend([
+            "",
+            "## Paired transformations",
+            "",
+            f"- Answer-preserving visual consistency: {_fmt(pair['answer_preserving_pair_consistency'])} (n={pair['answer_preserving_pairs_n']}).",
+            f"- Expected relation under the labeled ×2 scale change: {_fmt(pair['scaled_axis_expected_relation_rate'])} (n={pair['scaled_axis_pairs_n']}).",
+        ])
     lines.extend([
-        "",
-        "## Paired transformations",
-        "",
-        f"- Answer-preserving visual consistency: {_fmt(pair['answer_preserving_pair_consistency'])} (n={pair['answer_preserving_pairs_n']}).",
-        f"- Expected relation under the labeled ×2 scale change: {_fmt(pair['scaled_axis_expected_relation_rate'])} (n={pair['scaled_axis_pairs_n']}).",
         "",
         "## Error gallery",
         "",
@@ -305,7 +328,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The answerability suite only tests a single bar lookup under target removal and one irrelevant-removal control. It does not cover all chart types, question types, or ambiguous evidence. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets; inspect independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, image transformations, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The image-quality stress conditions use synthetic raster degradation and do not represent every screenshot pipeline. The answerability suite only tests a single bar lookup under target removal and one irrelevant-removal control. It does not cover all chart types, question types, or ambiguous evidence. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets and stress conditions; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])

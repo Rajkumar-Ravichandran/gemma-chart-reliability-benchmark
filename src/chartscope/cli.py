@@ -20,12 +20,14 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="chartscope", description="Generate and evaluate a local chart-reasoning benchmark")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    generate = subparsers.add_parser("generate", help="generate deterministic dev/eval chart data")
+    generate = subparsers.add_parser(
+        "generate", help="generate deterministic dev/eval, answerability, and image-quality data"
+    )
     generate.add_argument("--out", type=Path, required=True)
 
     run = subparsers.add_parser("run", help="run one inference condition")
     run.add_argument("--data", type=Path, required=True)
-    run.add_argument("--split", choices=("dev", "eval", "answerability"), default="eval")
+    run.add_argument("--split", choices=("dev", "eval", "answerability", "robustness"), default="eval")
     run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
     run.add_argument("--control", choices=("image", "question_only", "wrong_image"), default="image")
     run.add_argument("--per-cell", type=int, help="evaluate the first N seeds per chart-family/style cell")

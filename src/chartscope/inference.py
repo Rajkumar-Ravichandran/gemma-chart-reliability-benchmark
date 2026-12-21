@@ -256,6 +256,8 @@ def run_inference(
         raise ValueError(f"Unsupported control: {control}")
     if split == "answerability" and control != "image":
         raise ValueError("Answerability runs require the original image control")
+    if split == "robustness" and control != "image":
+        raise ValueError("Image-quality stress runs require the paired image inputs")
     # Image resolution returns canonical absolute paths, so keep the dataset root
     # canonical too. This also makes relative paths from the documented CLI work.
     root = Path(dataset_dir).resolve(strict=True)
@@ -266,9 +268,12 @@ def run_inference(
     if per_cell is None:
         rows = all_rows
     else:
-        cells: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        cells: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         for row in all_rows:
-            cells.setdefault((row["chart_family"], row["style_preset"]), []).append(row)
+            cell = (row["chart_family"], row["style_preset"])
+            if split == "robustness":
+                cell += (row["stress_condition"],)
+            cells.setdefault(cell, []).append(row)
         rows = [
             row
             for cell_rows in cells.values()
