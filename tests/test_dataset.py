@@ -1,7 +1,6 @@
 import json
 import shutil
 from itertools import pairwise
-import json
 from pathlib import Path
 
 import pytest

@@ -540,25 +540,31 @@ def _paired_quality_stress(rows: list[dict[str, Any]]) -> dict[str, Any]:
     output: dict[str, Any] = {}
     for condition_index, condition in enumerate(conditions):
         deltas: list[float] = []
-        native_correct = 0
-        candidate_correct = 0
+        native_cluster_accuracies: list[float] = []
+        candidate_cluster_accuracies: list[float] = []
         comparisons = 0
+        incomplete_clusters = 0
+        question_id_mismatches = 0
         for variants in grouped.values():
             native_by_question = {row["question_id"]: row for row in variants.get("native", [])}
             candidate_by_question = {row["question_id"]: row for row in variants.get(condition, [])}
-            question_ids = sorted(native_by_question.keys() & candidate_by_question.keys())
-            if not question_ids:
+            native_ids = set(native_by_question)
+            candidate_ids = set(candidate_by_question)
+            if native_ids != candidate_ids or not native_ids:
+                incomplete_clusters += 1
+                question_id_mismatches += len(native_ids ^ candidate_ids)
                 continue
+            question_ids = sorted(native_ids)
             native_values = [float(native_by_question[qid]["correct"]) for qid in question_ids]
             candidate_values = [
                 float(candidate_by_question[qid]["correct"]) for qid in question_ids
             ]
-            native_correct += sum(native_values)
-            candidate_correct += sum(candidate_values)
+            native_accuracy = sum(native_values) / len(question_ids)
+            candidate_accuracy = sum(candidate_values) / len(question_ids)
+            native_cluster_accuracies.append(native_accuracy)
+            candidate_cluster_accuracies.append(candidate_accuracy)
             comparisons += len(question_ids)
-            deltas.append(
-                sum(candidate_values) / len(question_ids) - sum(native_values) / len(question_ids)
-            )
+            deltas.append(candidate_accuracy - native_accuracy)
         interval = None
         if len(deltas) >= 2:
             rng = random.Random(20261221 + condition_index)
@@ -569,14 +575,23 @@ def _paired_quality_stress(rows: list[dict[str, Any]]) -> dict[str, Any]:
             interval = [estimates[int(0.025 * 1999)], estimates[int(0.975 * 1999)]]
         output[condition] = {
             "clusters": len(deltas),
+            "incomplete_clusters": incomplete_clusters,
+            "question_id_mismatches": question_id_mismatches,
             "question_comparisons": comparisons,
-            "native_accuracy": native_correct / comparisons if comparisons else None,
-            "condition_accuracy": candidate_correct / comparisons if comparisons else None,
+            "weighting": "equal weight per complete source chart",
+            "native_accuracy": (
+                sum(native_cluster_accuracies) / len(native_cluster_accuracies)
+                if native_cluster_accuracies else None
+            ),
+            "condition_accuracy": (
+                sum(candidate_cluster_accuracies) / len(candidate_cluster_accuracies)
+                if candidate_cluster_accuracies else None
+            ),
             "accuracy_delta": sum(deltas) / len(deltas) if deltas else None,
             "paired_cluster_bootstrap_95_ci": interval,
         }
     return {
-        "method": "paired source-chart cluster bootstrap of accuracy difference; 2,000 draws",
+        "method": "paired source-chart cluster bootstrap of macro accuracy difference; 2,000 draws",
         "reference_condition": "native",
         "conditions": output,
     }

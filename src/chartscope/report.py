@@ -278,16 +278,17 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             "",
             "## Image-quality stress results",
             "",
-            "Each degraded image uses the same chart data, question, and gold answer as its native paired image. Accuracy delta is condition accuracy minus native accuracy. The paired source-chart cluster bootstrap resamples whole source charts, not individual questions.",
+            "Each degraded image uses the same chart data, question, and gold answer as its native paired image. Accuracy and delta use equal weight per complete source chart. The paired source-chart cluster bootstrap resamples whole source charts, not individual questions. A chart with mismatched question IDs is excluded for that condition and reported below.",
             "",
-            "| Condition | Clusters | Questions | Native accuracy | Condition accuracy | Accuracy delta | Paired 95% CI |",
-            "|---|---:|---:|---:|---:|---:|---:|",
+            "| Condition | Complete clusters | Excluded clusters | ID mismatches | Questions | Native accuracy | Condition accuracy | Accuracy delta | Paired 95% CI |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ])
         for name, values in stress["conditions"].items():
             interval = values["paired_cluster_bootstrap_95_ci"]
             interval_text = "—" if interval is None else f"[{_fmt(interval[0])}, {_fmt(interval[1])}]"
             lines.append(
-                f"| {name} | {values['clusters']} | {values['question_comparisons']} | "
+                f"| {name} | {values['clusters']} | {values['incomplete_clusters']} | "
+                f"{values['question_id_mismatches']} | {values['question_comparisons']} | "
                 f"{_fmt(values['native_accuracy'])} | {_fmt(values['condition_accuracy'])} | "
                 f"{_fmt(values['accuracy_delta'])} | {interval_text} |"
             )

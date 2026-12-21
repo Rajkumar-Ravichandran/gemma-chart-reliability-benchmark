@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import random
 import tempfile
@@ -12,7 +13,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageFilter, __version__ as pillow_version
+from PIL import Image, ImageChops, ImageFilter, __version__ as pillow_version
 
 from .render import render_chart
 
@@ -40,6 +41,31 @@ def _slope(values: list[float]) -> float:
     numerator = sum((i - mean_x) * (value - mean_y) for i, value in enumerate(values))
     denominator = sum((i - mean_x) ** 2 for i in range(n))
     return numerator / denominator
+
+
+def _quality_stress_variants(native: Image.Image) -> dict[str, Image.Image]:
+    """Build the exact, answer-preserving image variants used by the protocol."""
+    native = native.convert("RGB")
+    jpeg_buffer = io.BytesIO()
+    native.save(
+        jpeg_buffer,
+        format="JPEG",
+        quality=40,
+        subsampling=0,
+        optimize=False,
+        progressive=False,
+    )
+    jpeg_buffer.seek(0)
+    with Image.open(jpeg_buffer) as compressed:
+        jpeg_decoded = compressed.convert("RGB")
+    return {
+        "native": native.copy(),
+        "downsample_50pct": native.resize(
+            (native.width // 2, native.height // 2), Image.Resampling.LANCZOS
+        ).resize(native.size, Image.Resampling.LANCZOS),
+        "jpeg_quality_40": jpeg_decoded,
+        "blur_radius_1": native.filter(ImageFilter.GaussianBlur(radius=1.0)),
+    }
 
 
 def _source_data(seed: int, family: str) -> tuple[list[str], list[int]]:
@@ -257,33 +283,13 @@ def _generate_quality_stress_suite(root: Path) -> list[dict[str, Any]]:
                 render_chart(chart_spec, source_path)
                 with Image.open(source_path) as source_image:
                     native = source_image.convert("RGB")
-                    variants = {
-                        "native": native.copy(),
-                        "downsample_50pct": native.resize(
-                            (native.width // 2, native.height // 2), Image.Resampling.LANCZOS
-                        ).resize(native.size, Image.Resampling.LANCZOS),
-                        "blur_radius_1": native.filter(ImageFilter.GaussianBlur(radius=1.0)),
-                    }
+                    variants = _quality_stress_variants(native)
                     for condition in QUALITY_CONDITIONS:
                         example_id = f"{split}-{family}-{seed:04d}-{condition}"
                         image_path = Path("images") / split / f"{example_id}.png"
                         destination = root / image_path
                         destination.parent.mkdir(parents=True, exist_ok=True)
-                        if condition == "jpeg_quality_40":
-                            jpeg_path = Path(temporary) / "compressed.jpg"
-                            native.save(
-                                jpeg_path,
-                                format="JPEG",
-                                quality=40,
-                                subsampling=0,
-                                optimize=False,
-                                progressive=False,
-                            )
-                            with Image.open(jpeg_path) as compressed:
-                                decoded = compressed.convert("RGB")
-                                decoded.save(destination, format="PNG", optimize=False)
-                        else:
-                            variants[condition].save(destination, format="PNG", optimize=False)
+                        variants[condition].save(destination, format="PNG", optimize=False)
                         inputs.append({
                             "example_id": example_id,
                             "split": split,
@@ -380,8 +386,12 @@ def validate_split_isolation(root: str | Path) -> None:
         raise ValueError(f"Source seeds cross splits: {sorted(dev_seeds & eval_seeds)}")
     if dev_styles & eval_styles:
         raise ValueError(f"Template families cross splits: {sorted(dev_styles & eval_styles)}")
-    quality_seeds = set(QUALITY_SEEDS)
-    answerability_seeds = set(range(200, 220))
+    answerability_seeds = {
+        row["source_seed"] for row in read_jsonl(base / "inputs" / "answerability.jsonl")
+    }
+    quality_seeds = {
+        row["source_seed"] for row in read_jsonl(base / "inputs" / "robustness.jsonl")
+    }
     if quality_seeds & (dev_seeds | eval_seeds | answerability_seeds):
         raise ValueError("Image-quality source seeds must be independent of all other splits")
     for split in ("dev", "eval"):
@@ -454,7 +464,7 @@ def _validate_quality_stress(root: Path) -> None:
         raise ValueError("Duplicate image-quality input or gold IDs")
     if not inputs or set(input_by_id) != set(gold_by_id):
         raise ValueError("Image-quality input and gold IDs differ or are empty")
-    grouped: dict[str, dict[str, tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(dict)
+    grouped: dict[str, dict[str, tuple[dict[str, Any], dict[str, Any], Path]]] = defaultdict(dict)
     for example_id, source in input_by_id.items():
         label = gold_by_id[example_id]
         condition = source.get("stress_condition")
@@ -485,20 +495,22 @@ def _validate_quality_stress(root: Path) -> None:
             raise ValueError(f"Image-quality questions and gold answers differ for {example_id}")
         if condition in grouped[str(label["pair_group_id"])]:
             raise ValueError(f"Duplicate image-quality condition in {label['pair_group_id']}")
-        grouped[str(label["pair_group_id"])][condition] = (source, label)
         image_path = resolve_dataset_image(root, source["image"])
         with Image.open(image_path) as image:
             if image.format != "PNG" or image.size != (960, 640):
                 raise ValueError(f"Image-quality image format or dimensions are invalid for {example_id}")
             image.verify()
+        grouped[str(label["pair_group_id"])][condition] = (source, label, image_path)
     if len(grouped) != len(QUALITY_SEEDS) * len(CHART_FAMILIES):
         raise ValueError("Image-quality suite has an invalid source-group count")
     expected = set(QUALITY_CONDITIONS)
     for pair_id, conditions in grouped.items():
         if set(conditions) != expected:
             raise ValueError(f"Image-quality pair {pair_id} has missing or extra conditions")
-        reference_input, reference_gold = conditions["native"]
-        for condition, (source, label) in conditions.items():
+        reference_input, reference_gold, reference_path = conditions["native"]
+        with Image.open(reference_path) as image:
+            expected_variants = _quality_stress_variants(image.convert("RGB"))
+        for condition, (source, label, image_path) in conditions.items():
             if source["questions"] != reference_input["questions"]:
                 raise ValueError(f"Image-quality pair {pair_id} changes its questions")
             same_source = label["source_data"] == reference_gold["source_data"]
@@ -507,6 +519,12 @@ def _validate_quality_stress(root: Path) -> None:
                 raise ValueError(f"Image-quality pair {pair_id} changes its source data or answers")
             if label["chart_spec"] != reference_gold["chart_spec"]:
                 raise ValueError(f"Image-quality pair {pair_id} changes its chart specification")
+            with Image.open(image_path) as image:
+                actual = image.convert("RGB")
+            if ImageChops.difference(actual, expected_variants[condition]).convert("L").getbbox() is not None:
+                raise ValueError(
+                    f"Image-quality pair {pair_id} has pixels that do not match {condition}"
+                )
 
 
 def _validate_answerability_suite(root: Path) -> None:

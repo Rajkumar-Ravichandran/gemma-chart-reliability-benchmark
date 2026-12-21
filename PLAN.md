@@ -92,5 +92,5 @@ Measure whether common raster-quality loss changes answers to the same chart que
 - Tests prove that every source group has all four conditions and that questions, source data, chart specification, and labels match across conditions.
 - Tests reject leaked labels, duplicate or missing conditions, mismatched gold rows, and image paths outside the dataset root.
 - The CLI runs and scores the robustness split with local fixture, MLX, and Magnitude image backends; the suite does not accept question-only or wrong-image controls.
-- Reports show condition counts, native accuracy, condition accuracy, paired delta, cluster count, and a deterministic source-chart cluster-bootstrap interval.
+- Reports show condition counts, macro native accuracy, macro condition accuracy, paired delta, complete and excluded cluster counts, question-ID mismatches, and a deterministic source-chart cluster-bootstrap interval. Each complete source chart has equal weight; incomplete pairs are excluded and counted.
 - Report limits state that these synthetic degradations do not represent all screenshot pipelines or real-world charts.
