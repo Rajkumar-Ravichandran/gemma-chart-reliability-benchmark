@@ -147,6 +147,10 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
+## Related portfolio repos
+
+How ChartScope fits with trace, decision, and warehouse evals: [docs/PORTFOLIO_EVALS.md](docs/PORTFOLIO_EVALS.md).
+
 ## Limitations
 
 - Synthetic plots allow exact labels and controlled perturbations, but they do not represent the full range of real chart design or data-reporting errors.
