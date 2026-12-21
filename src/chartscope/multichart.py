@@ -30,6 +30,10 @@ QUESTIONS = (
     ("higher_mean", "Which chart (A or B) has the higher average y-value?"),
     ("larger_range", "Which chart (A or B) has the larger range (highest minus lowest y-value)?"),
 )
+_LEGACY_MODEL_BACKENDS = {
+    "mlx-gemma-4-e4b-it-4bit",
+    "magnitude-local-openai-compatible",
+}
 
 
 def _jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -229,9 +233,17 @@ def run_multichart(dataset_dir: str | Path, output_dir: str | Path, split: str =
                 "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
                 "prompt_version": PROMPT_VERSION, "dataset_sha256": digest,
                 "evaluated_example_ids": [r["example_id"] for r in rows],
-                "fixture_is_model_evidence": False if backend_name == "fixture" else None}
+                "model_evidence": backend_name in {"mlx", "magnitude"}}
     _write_run_outputs(out, predictions, metadata)
     return metadata
+
+
+def _model_evidence(metadata: dict[str, Any]) -> bool:
+    """Read the explicit run flag, with a conservative fallback for older runs."""
+    recorded = metadata.get("model_evidence")
+    if type(recorded) is bool:
+        return recorded
+    return metadata.get("backend") in _LEGACY_MODEL_BACKENDS
 
 
 def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
@@ -245,6 +257,7 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
         raise ValueError("run has invalid split")
     if metadata.get("dataset_sha256") != multichart_dataset_sha256(root, split):
         raise ValueError("run dataset hash does not match current multichart inputs, gold, and images")
+    model_evidence = _model_evidence(metadata)
     inputs, gold = validate_multichart_dataset(root)
     expected = {row["example_id"]: row for row in inputs[split]}
     labels = {row["example_id"]: row for row in gold[split]}
@@ -328,7 +341,7 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
                 [estimates[49], estimates[1949]] if estimates else None
             ),
             "bootstrap_unit": "source seed; all family pairs, questions, and styles stay together",
-            "model_evidence": metadata.get("backend") != "fixture-abstaining",
+            "model_evidence": model_evidence,
         },
         "by_question": {
             qid: {
