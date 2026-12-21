@@ -4,7 +4,7 @@ ChartScope measures **multimodal chart reading** on controlled synthetic data wi
 
 | Repo | Role |
 |------|------|
-| [TraceBench](https://github.com/Rajkumar-Ravichandran/TraceBench) | Regression on agent **traces** (tool order, safety). Use when a chart QA flow is an agent with tools, not a single VLM call. |
+| [TraceBench](https://github.com/Rajkumar-Ravichandran/TraceBench) | Regression on agent **traces** (tool order, safety). Hub: [`integrations/PORTFOLIO_EVALS.md`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/PORTFOLIO_EVALS.md) (evidence gates, evidence-ledgers abstain, harness A/B). |
 | [ds-decision-agents](https://github.com/Rajkumar-Ravichandran/ds-decision-agents) | Decision quality on experiment/RCA/causal **simulators** — not vision. |
 | [knowledge-graph-data-agent](https://github.com/Rajkumar-Ravichandran/knowledge-graph-data-agent) | Warehouse metrics agent; charts in prod often come **after** SQL, not from pixels alone. |
 
