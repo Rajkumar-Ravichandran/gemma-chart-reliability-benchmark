@@ -24,4 +24,4 @@ When the same agent also runs coding or harness tasks, import **portable** exter
 
 **Giskard-shaped suites (no giskard in CI):** [`integrations/GISKARD.md`](integrations/GISKARD.md) and `chartscope.giskard_export`.
 
-**Abstain compose:** [`integrations/ABSTAIN_COMPOSE.md`](integrations/ABSTAIN_COMPOSE.md) — `chartscope.abstain_portfolio_export` false_success gate (pairs ds-decision + TraceBench evidence-ledgers).
+**Abstain compose:** [`integrations/ABSTAIN_COMPOSE.md`](integrations/ABSTAIN_COMPOSE.md) — `chartscope.abstain_portfolio_export` false_success gate (pairs ds-decision + TraceBench evidence-ledgers); discover [`scripts/build_abstain_discover_summary.py`](../../scripts/build_abstain_discover_summary.py) → TraceBench [`ABSTAIN_DISCOVER`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/ABSTAIN_DISCOVER.md).
