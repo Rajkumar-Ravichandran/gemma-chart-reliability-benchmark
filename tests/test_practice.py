@@ -93,7 +93,18 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     page = first.read_text(encoding="utf-8")
     assert first.read_bytes() == second.read_bytes()
     assert "connect-src 'none'" in page
-    assert "Practice answers stay in this page memory" in page
+    assert "Answers and reflection notes stay in this page memory" in page
+    assert 'id="evidence-note" rows="3" maxlength="500"' in page
+    assert 'aria-describedby="evidence-note-help"' in page
+    assert "Give a short reason based on the visible chart evidence before checking." in page
+    assert "reason.length < 8" in page
+    assert "answers[current] = {abstain, value, reason, confidence:" in page
+    assert "evidenceNotes[current] = $('evidence-note').value" in page
+    assert "evidenceNotes[current] = reason" in page
+    assert "Two different hidden values produce this same visible image." in page
+    assert "The hidden bar is unrelated. Which visible chart evidence still supports" in page
+    assert "response.reflection = reflection.value" in page
+    assert "This note stays in page memory and does not affect your score." in page
     assert 'aria-label="Practice progress"' in page
     assert 'id="step" aria-live="polite" aria-atomic="true"' in page
     assert "$('review').disabled = completed === 0;" in page
