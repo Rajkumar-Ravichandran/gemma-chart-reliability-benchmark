@@ -15,4 +15,6 @@ assert report["gate"]["status"] == "pass"
 
 Portfolio hub: `github-portfolio/ABSTAIN_GATE_COMPOSE.md` (compose order with decisions + TraceBench ledgers).
 
+When chart or UI copy feeds **ship/hold**, stack abstain export before TraceBench harness discover ([`TRACE_DISCOVER_COMPOSE`](https://github.com/Rajkumar-Ravichandran/ds-decision-agents/blob/main/docs/integrations/TRACE_DISCOVER_COMPOSE.md) on ds-decision-agents).
+
 Ledger: `github-portfolio/TREND_LEDGER.jsonl`.
