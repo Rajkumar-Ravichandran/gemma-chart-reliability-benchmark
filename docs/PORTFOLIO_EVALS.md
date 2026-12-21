@@ -18,6 +18,8 @@ ChartScope measures **multimodal chart reading** on controlled synthetic data wi
 2. TraceBench — if the model sits in a tool loop, did retrieval or compression drop chart-relevant evidence?
 3. ds-decision — if the chart feeds a ship/hold metric decision, did the stats layer get grounded outputs?
 
+When the same agent also runs coding or harness tasks, import **portable** external run summaries into TraceBench discover audits (τ-bench, Harbor, Skillgrade, claw-eval Pass^3, FrontierHarness, SanityHarness) per [`ds-decision` `TRACE_DISCOVER_COMPOSE`](https://github.com/Rajkumar-Ravichandran/ds-decision-agents/blob/main/docs/integrations/TRACE_DISCOVER_COMPOSE.md) before trusting multimodal + tool claims together.
+
 **DeepEval-shaped export (no LLM judge):** [`integrations/DEEPEVAL.md`](integrations/DEEPEVAL.md) and `chartscope.deepeval_export`.
 
 **Giskard-shaped suites (no giskard in CI):** [`integrations/GISKARD.md`](integrations/GISKARD.md) and `chartscope.giskard_export`.
