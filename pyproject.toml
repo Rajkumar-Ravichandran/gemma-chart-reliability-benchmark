@@ -23,4 +23,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "integration: offline tests that exercise a complete ChartScope workflow without model weights",
+]
 
