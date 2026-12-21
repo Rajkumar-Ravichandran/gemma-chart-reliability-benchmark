@@ -17,3 +17,5 @@ ChartScope measures **multimodal chart reading** on controlled synthetic data wi
 1. ChartScope — did the vision path read the right encodings for this renderer preset?
 2. TraceBench — if the model sits in a tool loop, did retrieval or compression drop chart-relevant evidence?
 3. ds-decision — if the chart feeds a ship/hold metric decision, did the stats layer get grounded outputs?
+
+**DeepEval-shaped export (no LLM judge):** [`integrations/DEEPEVAL.md`](integrations/DEEPEVAL.md) and `chartscope.deepeval_export`.
