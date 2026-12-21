@@ -87,6 +87,17 @@ def _direction_alias(value: Any) -> str | None:
     return {"positive": "increasing", "negative": "decreasing"}.get(normalized, normalized)
 
 
+def _latency_seconds(value: Any) -> float | None:
+    """Accept only finite, non-negative elapsed durations from a run record."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        latency = float(value)
+    except OverflowError:
+        return None
+    return latency if math.isfinite(latency) and latency >= 0 else None
+
+
 def _is_correct(prediction: Any, gold: dict[str, Any]) -> tuple[bool, float | None]:
     expected = gold["answer"]
     answer_type = gold["answer_type"]
@@ -187,7 +198,7 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 "raw_response": record.get("raw_response", ""),
                 "prompt_sha256": record.get("prompt_sha256"),
                 "inference_error": record.get("error"),
-                "latency_seconds": record.get("latency_seconds"),
+                "latency_seconds": _latency_seconds(record.get("latency_seconds")),
                 "control": record.get("control", "image"),
             })
     return output
