@@ -55,6 +55,10 @@ chartscope generate --out ./artifacts/data
 chartscope run --data ./artifacts/data --split answerability --backend mlx --out ./artifacts/run-answerability
 chartscope score --data ./artifacts/data --run ./artifacts/run-answerability --out ./artifacts/report-answerability
 
+# Compare native charts with paired downsampled, JPEG-compressed, and blurred images.
+chartscope run --data ./artifacts/data --split robustness --backend mlx --out ./artifacts/run-image-quality
+chartscope score --data ./artifacts/data --run ./artifacts/run-image-quality --out ./artifacts/report-image-quality
+
 # Smoke the model on one example in every chart-family/style cell (18 charts).
 chartscope run --data ./artifacts/data --split eval --backend mlx --per-cell 1 --out ./artifacts/run-smoke
 chartscope score --data ./artifacts/data --run ./artifacts/run-smoke --out ./artifacts/report-smoke
@@ -72,6 +76,8 @@ chartscope score --data ./artifacts/data --run ./artifacts/run-oracle --out ./ar
 ```
 
 Question-only sends the exact questions without an image. Wrong-image pairs each question with another chart of the same family and visual style preset. The `oracle` command uses source answers as a scoring upper bound; it is explicitly not image-only inference or a model competitor.
+
+The `robustness` split uses 30 independent source-chart groups. Each group has one native image and three paired versions: 50% downsampled then resized to the original dimensions, JPEG quality 40 artifacts, and Gaussian blur with radius 1. JPEG artifacts are decoded and stored as PNG so all image adapters receive a correctly labeled PNG. All conditions use the same chart data, questions, and gold answers. The report gives accuracy by condition and a paired source-chart cluster-bootstrap interval for each accuracy change from native. This suite tests controlled synthetic image degradation. It does not establish robustness to all screenshot pipelines or real charts. Use the same model revision and runtime across the four conditions.
 
 ## Temporal chart update evaluation
 
@@ -138,7 +144,7 @@ The development/evaluation split uses separate source-data seeds and style prese
 
 ## Reports and reproducibility
 
-Each run stores raw responses, per-example inference errors and latency, model/runtime metadata, per-question prompt hashes, decoding settings, model revision, and model-file SHA-256 hashes. Reports include task, chart-family, style-preset, and transformation slices; response validity and coverage; numeric MAE; self-reported confidence Brier score and ten-bin equal-width expected calibration error on attempted answers, with non-empty bin counts; a tie-aware confidence risk-coverage curve and normalized area; stratified source-seed cluster-bootstrap intervals; paired transformation consistency; and a stable-ID error gallery with correct and incorrect examples. The answerability split also reports paired-group uncertainty. It uses a paired-group percentile bootstrap for answerable accuracy and Wilson score intervals for group-level rates. The Wilson intervals avoid zero-width intervals when every group has the same outcome. Risk-coverage ranks attempted answers by confidence and reports error risk as lower-confidence answers are removed. It describes ranking behavior on this benchmark. It does not prove that confidence is calibrated or provide a deployment guarantee. Calibration error depends on bin count and sample size. Intervals are conditional on tested clusters and style presets. Inspect independent cluster counts and per-preset results with them.
+Each run stores raw responses, per-example inference errors and latency, model/runtime metadata, per-question prompt hashes, decoding settings, model revision, and model-file SHA-256 hashes. Reports include task, chart-family, style-preset, and transformation slices; response validity and coverage; numeric MAE; self-reported confidence Brier score and ten-bin equal-width expected calibration error on attempted answers, with non-empty bin counts; a tie-aware confidence risk-coverage curve and normalized area; stratified source-seed cluster-bootstrap intervals; paired transformation consistency; and a stable-ID error gallery with correct and incorrect examples. The answerability split also reports paired-group uncertainty. It uses a paired-group percentile bootstrap for answerable accuracy and Wilson score intervals for group-level rates. The robustness split reports paired accuracy changes from native images with a source-chart cluster bootstrap. The Wilson intervals avoid zero-width intervals when every group has the same outcome. Risk-coverage ranks attempted answers by confidence and reports error risk as lower-confidence answers are removed. It describes ranking behavior on this benchmark. It does not prove that confidence is calibrated or provide a deployment guarantee. Calibration error depends on bin count and sample size. Intervals are conditional on tested clusters, style presets, and image-quality conditions. Inspect independent cluster counts and per-condition results with them.
 
 To run the test suite:
 

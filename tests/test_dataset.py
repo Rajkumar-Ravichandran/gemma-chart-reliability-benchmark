@@ -1,6 +1,7 @@
 import json
 import shutil
 from itertools import pairwise
+import json
 from pathlib import Path
 
 import pytest
@@ -87,10 +88,17 @@ def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
     generate_dataset(first)
     generate_dataset(second)
-    paths = ["images/dev/dev-bar-0000-dev_clean.png", "images/eval/eval-scatter-0100-eval_reference.png"]
+    paths = [
+        "images/dev/dev-bar-0000-dev_clean.png",
+        "images/eval/eval-scatter-0100-eval_reference.png",
+        "images/robustness/robustness-line-0300-native.png",
+        "images/robustness/robustness-line-0300-jpeg_quality_40.png",
+    ]
     for relative in paths:
         assert (first / relative).read_bytes() == (second / relative).read_bytes()
     assert (first / "inputs/eval.jsonl").read_bytes() == (second / "inputs/eval.jsonl").read_bytes()
+    assert (first / "inputs/robustness.jsonl").read_bytes() == (second / "inputs/robustness.jsonl").read_bytes()
+    assert json.loads((first / "protocol.json").read_text())["protocol_version"] == "1.2"
 
 
 def test_dataset_image_path_must_resolve_inside_dataset_root(tmp_path: Path) -> None:

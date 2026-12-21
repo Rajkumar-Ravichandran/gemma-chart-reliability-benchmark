@@ -70,3 +70,27 @@ Measure whether an image-capable system updates its chart reading after a plotte
 - Tests cover increases, decreases, unchanged frames, duplicate frames, delayed updates, false transitions, abstentions, malformed predictions, missing frames, and invalid timestamps.
 - The offline demo runs without network access, hosted APIs, or model weights and labels its output as fixture-only. A real local model run uses the existing local image backends and preserves per-frame provenance.
 - Reports distinguish frame accuracy from event detection and state the temporal and synthetic-data limits.
+
+## Image-quality robustness extension
+
+### Use case
+
+Measure whether common raster-quality loss changes answers to the same chart questions. This checks model sensitivity to reduced resolution, JPEG artifacts, and mild blur. It does not claim broad real-world chart robustness.
+
+### Protocol
+
+- Use 10 reserved source-data seeds per chart family. Keep them separate from the dev, eval, and answerability seeds.
+- Generate one native chart and three paired image variants: half-resolution resampling followed by restoration to the original dimensions, JPEG quality 40, and Gaussian blur with radius 1.
+- Decode the JPEG quality 40 variant and store its pixels as PNG so every local backend receives an accurate image MIME type.
+- Keep chart data, chart specification, question text, and gold answers identical across the four conditions. Keep all conditions from one source chart in the same paired group.
+- Keep model inputs separate from source data and labels. Run one fixed local model revision, prompt, and runtime across all conditions.
+- Report accuracy for each condition and paired accuracy change from native. Resample independent source-chart groups, not individual questions, for the 95% percentile interval.
+
+### Acceptance criteria
+
+- Fixed protocol and seeds produce identical image bytes and JSONL records in the pinned rendering environment.
+- Tests prove that every source group has all four conditions and that questions, source data, chart specification, and labels match across conditions.
+- Tests reject leaked labels, duplicate or missing conditions, mismatched gold rows, and image paths outside the dataset root.
+- The CLI runs and scores the robustness split with local fixture, MLX, and Magnitude image backends; the suite does not accept question-only or wrong-image controls.
+- Reports show condition counts, native accuracy, condition accuracy, paired delta, cluster count, and a deterministic source-chart cluster-bootstrap interval.
+- Report limits state that these synthetic degradations do not represent all screenshot pipelines or real-world charts.
