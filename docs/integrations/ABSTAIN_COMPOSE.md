@@ -13,4 +13,6 @@ assert report["gate"]["status"] == "pass"
 
 `scoring.py` already reports `unsupported_answer_rate` on unanswerable rows; this export packages **`false_successes`** for portfolio compose scripts.
 
+Portfolio hub: `github-portfolio/ABSTAIN_GATE_COMPOSE.md` (compose order with decisions + TraceBench ledgers).
+
 Ledger: `github-portfolio/TREND_LEDGER.jsonl`.
