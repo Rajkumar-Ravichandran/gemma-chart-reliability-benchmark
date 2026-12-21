@@ -1,0 +1,16 @@
+# Abstain compose (vision ↔ decisions ↔ TraceBench)
+
+ChartScope marks **unanswerable** controls and `INSUFFICIENT` gold. Answering anyway is a **false success** — the same gate name as [ds-decision-agents `abstain_portfolio_export`](https://github.com/Rajkumar-Ravichandran/ds-decision-agents/blob/main/docs/integrations/ABSTAIN_COMPOSE.md) and TraceBench [Evidence Ledgers](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/EVIDENCE_LEDGERS.md).
+
+## Offline gate report
+
+```python
+from chartscope.abstain_portfolio_export import build_abstain_gate_report_from_scored
+
+report = build_abstain_gate_report_from_scored(scored_json, report_id="mlx-smoke-v1")
+assert report["gate"]["status"] == "pass"
+```
+
+`scoring.py` already reports `unsupported_answer_rate` on unanswerable rows; this export packages **`false_successes`** for portfolio compose scripts.
+
+Ledger: `github-portfolio/TREND_LEDGER.jsonl`.

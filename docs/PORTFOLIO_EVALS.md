@@ -21,3 +21,5 @@ ChartScope measures **multimodal chart reading** on controlled synthetic data wi
 **DeepEval-shaped export (no LLM judge):** [`integrations/DEEPEVAL.md`](integrations/DEEPEVAL.md) and `chartscope.deepeval_export`.
 
 **Giskard-shaped suites (no giskard in CI):** [`integrations/GISKARD.md`](integrations/GISKARD.md) and `chartscope.giskard_export`.
+
+**Abstain compose:** [`integrations/ABSTAIN_COMPOSE.md`](integrations/ABSTAIN_COMPOSE.md) — `chartscope.abstain_portfolio_export` false_success gate (pairs ds-decision + TraceBench evidence-ledgers).
