@@ -19,3 +19,5 @@ ChartScope measures **multimodal chart reading** on controlled synthetic data wi
 3. ds-decision — if the chart feeds a ship/hold metric decision, did the stats layer get grounded outputs?
 
 **DeepEval-shaped export (no LLM judge):** [`integrations/DEEPEVAL.md`](integrations/DEEPEVAL.md) and `chartscope.deepeval_export`.
+
+**Giskard-shaped suites (no giskard in CI):** [`integrations/GISKARD.md`](integrations/GISKARD.md) and `chartscope.giskard_export`.
