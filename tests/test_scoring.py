@@ -314,6 +314,35 @@ def test_scoring_reports_missing_latency_as_unavailable(dataset_dir: Path, tmp_p
     assert scored["overall"]["mean_latency_seconds"] is None
 
 
+@pytest.mark.parametrize("latency", [-0.01, float("nan"), float("inf"), -float("inf"), True, "0.2"])
+def test_scoring_excludes_invalid_latency_from_summary(
+    dataset_dir: Path, tmp_path: Path, latency: object
+) -> None:
+    run_dir = tmp_path / "invalid-latency"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    records = jsonl(run_dir / "predictions.jsonl")
+    invalid_id = records[0]["example_id"]
+    valid_id = records[1]["example_id"]
+    records[0]["latency_seconds"] = latency
+    records[1]["latency_seconds"] = 0.4
+    (run_dir / "predictions.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in records)
+    )
+
+    scored = score_run(dataset_dir, run_dir)
+
+    row_by_id = {row["example_id"]: row for row in scored["rows"]}
+    assert row_by_id[invalid_id]["latency_seconds"] is None
+    assert row_by_id[valid_id]["latency_seconds"] == pytest.approx(0.4)
+    chart_latencies = {
+        row["example_id"]: row["latency_seconds"] for row in scored["rows"]
+    }
+    expected = sum(value for value in chart_latencies.values() if value is not None) / sum(
+        value is not None for value in chart_latencies.values()
+    )
+    assert scored["overall"]["mean_latency_seconds"] == pytest.approx(expected)
+
+
 def test_scoring_rejects_input_gold_grouping_mismatch(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "run"
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
