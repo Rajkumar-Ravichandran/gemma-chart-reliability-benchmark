@@ -2,7 +2,7 @@
 
 ChartScope marks **unanswerable** controls and `INSUFFICIENT` gold. Answering anyway is a **false success** — the same gate name as [ds-decision-agents `abstain_portfolio_export`](https://github.com/Rajkumar-Ravichandran/ds-decision-agents/blob/main/docs/integrations/ABSTAIN_COMPOSE.md) and TraceBench [Evidence Ledgers](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/EVIDENCE_LEDGERS.md).
 
-Discover rollup: scored rows → [`scripts/build_abstain_discover_summary.py`](../../scripts/build_abstain_discover_summary.py) + [`examples/abstain/chart-rows-sketch.json`](../../examples/abstain/chart-rows-sketch.json) → TraceBench `abstain-discover-import` ([`ABSTAIN_DISCOVER.md`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/ABSTAIN_DISCOVER.md)).
+Discover rollup: scored rows → [`scripts/build_abstain_discover_summary.py`](../../scripts/build_abstain_discover_summary.py) + [`examples/abstain/chart-rows-sketch.json`](../../examples/abstain/chart-rows-sketch.json) → TraceBench `abstain-discover-import` ([`ABSTAIN_DISCOVER.md`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/ABSTAIN_DISCOVER.md)). Hub parity: pinned [`chartscope-gemma-sketch.json`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/examples/abstain/chartscope-gemma-sketch.json) (`tests/test_chartscope_gemma_sketch_parity.py`).
 
 ## End-to-end compose (TraceBench sibling)
 

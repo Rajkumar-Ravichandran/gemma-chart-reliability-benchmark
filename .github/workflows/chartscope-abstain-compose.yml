@@ -46,9 +46,11 @@ jobs:
         run: |
           python scripts/compose_abstain_discover_stack.py \
             --rows examples/abstain/chart-rows-sketch.json \
-            --run-id "ci-${{ github.sha }}" \
+            --run-id chartscope-gemma-sketch \
             --out-dir output/abstain-compose \
             --tracebench-import
+          python -c "import json; r=json.load(open('output/abstain-compose/ship-receipt.json')); assert r['decision']=='hold', r"
+          python -m pytest tests/test_chartscope_gemma_sketch_parity.py tests/test_compose_abstain_discover_stack.py -q
       - uses: actions/upload-artifact@v4
         with:
           name: chartscope-abstain-compose
