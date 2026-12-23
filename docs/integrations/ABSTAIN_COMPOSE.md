@@ -4,6 +4,20 @@ ChartScope marks **unanswerable** controls and `INSUFFICIENT` gold. Answering an
 
 Discover rollup: scored rows → [`scripts/build_abstain_discover_summary.py`](../../scripts/build_abstain_discover_summary.py) + [`examples/abstain/chart-rows-sketch.json`](../../examples/abstain/chart-rows-sketch.json) → TraceBench `abstain-discover-import` ([`ABSTAIN_DISCOVER.md`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/ABSTAIN_DISCOVER.md)).
 
+## End-to-end compose (TraceBench sibling)
+
+```bash
+python scripts/compose_abstain_discover_stack.py \
+  --rows examples/abstain/chart-rows-sketch.json \
+  --run-id chartscope-abstain-sketch \
+  --out-dir output/abstain-compose \
+  --tracebench-import
+```
+
+Writes portable summary, RELAI discover audit, and [`discover-ship-gate`](https://github.com/Rajkumar-Ravichandran/TraceBench/blob/main/integrations/DISCOVER_SHIP_COMPOSE.md) receipt under `--out-dir`. The checked-in sketch includes one chart false success → **hold** (expected). Use `--require-zero-false-success` when gating a real MLX run.
+
+CI: [`.github/workflows/chartscope-abstain-compose.yml`](../../.github/workflows/chartscope-abstain-compose.yml).
+
 ## Offline gate report
 
 ```python
