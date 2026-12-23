@@ -14,3 +14,4 @@ def test_portfolio_evals_trend_discover_crosswalk() -> None:
     assert "TRACELY_DISCOVER" in text
     assert "EVALVIEW" in text
     assert "TRACE_DISCOVER_COMPOSE" in text
+    assert "DISCOVER_COMPOSE_CATALOG" in text
