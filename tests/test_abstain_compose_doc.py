@@ -13,3 +13,4 @@ def test_abstain_compose_doc_hub_manifest_case() -> None:
     assert "chartscope-gemma-sketch.json" in text
     assert "portfolio_goal_verify.sh" in text
     assert "discover_ship_sketch_manifest.json" in text
+    assert "compose_abstain_discover_stack.py" in text
