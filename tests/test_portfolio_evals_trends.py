@@ -19,10 +19,11 @@ def test_portfolio_evals_trend_discover_crosswalk() -> None:
     assert "DISCOVER_SHIP_MANIFEST_INDEX" in text
     assert "chartscope-abstain" in text
     assert "portfolio_goal_verify.sh" in text
-    assert "**42** pinned sketch manifest" in text
-    assert "**32** trend" in text
+    assert "**43** pinned sketch manifest" in text
+    assert "**33** trend" in text
     assert "ASSERT_EVAL_DISCOVER" in text
     assert "WAKU_GATE_DISCOVER" in text
     assert "HINDSIGHT_SESSION_DISCOVER" in text
     assert "SAFELABS_EVAL_DISCOVER" in text
     assert "CLAWPROBENCH_DISCOVER" in text
+    assert "AGENTDOJO_DISCOVER" in text
