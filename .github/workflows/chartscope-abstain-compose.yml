@@ -9,6 +9,7 @@ on:
       - "scripts/compose_abstain_discover_stack.py"
       - "examples/abstain/**"
       - "tests/test_*abstain*"
+      - "tests/test_chartscope_*"
       - ".github/workflows/chartscope-abstain-compose.yml"
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - "scripts/compose_abstain_discover_stack.py"
       - "examples/abstain/**"
       - "tests/test_*abstain*"
+      - "tests/test_chartscope_*"
       - ".github/workflows/chartscope-abstain-compose.yml"
 
 permissions:
