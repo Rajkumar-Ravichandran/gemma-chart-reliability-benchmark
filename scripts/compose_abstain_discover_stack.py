@@ -74,15 +74,19 @@ def main(argv: list[str] | None = None) -> int:
         os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
     )
     discover_path = out_dir / "abstain-discover.json"
+    receipt_path = out_dir / "ship-receipt.json"
+    portable_arg = str(portable_path.resolve())
+    discover_arg = str(discover_path.resolve())
+    receipt_arg = str(receipt_path.resolve())
     proc = subprocess.run(
         [
             sys.executable,
             "-m",
             "tracebench",
             "abstain-discover-import",
-            str(portable_path),
+            portable_arg,
             "--json-out",
-            str(discover_path),
+            discover_arg,
         ],
         cwd=tracebench_root,
         env=env,
@@ -99,9 +103,9 @@ def main(argv: list[str] | None = None) -> int:
             "-m",
             "tracebench",
             "discover-ship-gate",
-            str(discover_path),
+            discover_arg,
             "--json-out",
-            str(out_dir / "ship-receipt.json"),
+            receipt_arg,
         ],
         cwd=tracebench_root,
         env=env,

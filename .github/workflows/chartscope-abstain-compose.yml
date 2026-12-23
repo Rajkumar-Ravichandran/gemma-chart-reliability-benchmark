@@ -42,7 +42,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install ChartScope package
-        run: pip install -e .
+        run: pip install -e . pytest
       - name: Abstain sketch → discover → ship gate
         env:
           TRACEBENCH_ROOT: ${{ github.workspace }}/TraceBench
