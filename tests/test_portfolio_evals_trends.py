@@ -1,20 +1,15 @@
-"""Dec 2025 portfolio crosswalk strings stay wired in PORTFOLIO_EVALS."""
+"""PORTFOLIO_EVALS links ResolveLab + Tracely discover integrations."""
 
 from __future__ import annotations
 
-import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DOC = ROOT / "docs" / "PORTFOLIO_EVALS.md"
 
 
-class PortfolioEvalsTrendTests(unittest.TestCase):
-    def test_agentbus_noca_crosswalk_present(self):
-        text = (ROOT / "docs" / "PORTFOLIO_EVALS.md").read_text(encoding="utf-8")
-        self.assertIn("AGENTBUS.md", text)
-        self.assertIn("NOCA.md", text)
-        self.assertIn("agentbus.cost.usd", text)
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_portfolio_evals_trend_discover_crosswalk() -> None:
+    text = DOC.read_text(encoding="utf-8")
+    assert "RESOLVELAB_DISCOVER" in text
+    assert "TRACELY_DISCOVER" in text
+    assert "TRACE_DISCOVER_COMPOSE" in text
