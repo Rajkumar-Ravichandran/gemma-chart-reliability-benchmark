@@ -1,0 +1,55 @@
+name: ChartScope abstain discover compose
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/chartscope/abstain_portfolio_export.py"
+      - "scripts/build_abstain_discover_summary.py"
+      - "scripts/compose_abstain_discover_stack.py"
+      - "examples/abstain/**"
+      - "tests/test_*abstain*"
+      - ".github/workflows/chartscope-abstain-compose.yml"
+  pull_request:
+    paths:
+      - "src/chartscope/abstain_portfolio_export.py"
+      - "scripts/build_abstain_discover_summary.py"
+      - "scripts/compose_abstain_discover_stack.py"
+      - "examples/abstain/**"
+      - "tests/test_*abstain*"
+      - ".github/workflows/chartscope-abstain-compose.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  abstain-compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Rajkumar-Ravichandran/TraceBench
+          path: TraceBench
+          sparse-checkout: |
+            src/tracebench
+            examples/abstain
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install ChartScope package
+        run: pip install -e .
+      - name: Abstain sketch → discover → ship gate
+        env:
+          TRACEBENCH_ROOT: ${{ github.workspace }}/TraceBench
+        run: |
+          python scripts/compose_abstain_discover_stack.py \
+            --rows examples/abstain/chart-rows-sketch.json \
+            --run-id "ci-${{ github.sha }}" \
+            --out-dir output/abstain-compose \
+            --tracebench-import
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chartscope-abstain-compose
+          path: output/abstain-compose/
