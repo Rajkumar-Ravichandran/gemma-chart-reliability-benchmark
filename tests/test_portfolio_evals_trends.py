@@ -12,4 +12,5 @@ def test_portfolio_evals_trend_discover_crosswalk() -> None:
     text = DOC.read_text(encoding="utf-8")
     assert "RESOLVELAB_DISCOVER" in text
     assert "TRACELY_DISCOVER" in text
+    assert "EVALVIEW" in text
     assert "TRACE_DISCOVER_COMPOSE" in text
