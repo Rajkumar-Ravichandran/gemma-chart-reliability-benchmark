@@ -1,0 +1,30 @@
+{
+  "agent_label": "chartscope/sketch",
+  "case_results": [
+    {
+      "abstained": true,
+      "case_id": "unanswerable-control-1",
+      "should_abstain": true,
+      "success": true
+    },
+    {
+      "abstained": false,
+      "case_id": "unanswerable-false-success",
+      "failure_reason": "model parsed a numeric answer on INSUFFICIENT gold",
+      "should_abstain": true,
+      "success": false
+    },
+    {
+      "abstained": false,
+      "case_id": "answerable-line-chart",
+      "should_abstain": false,
+      "success": true
+    }
+  ],
+  "run_id": "chartscope-gemma-sketch",
+  "schema_version": 1,
+  "summary": {
+    "false_successes": 1,
+    "total_cases": 3
+  }
+}
