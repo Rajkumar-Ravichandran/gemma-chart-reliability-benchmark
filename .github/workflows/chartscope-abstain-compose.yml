@@ -1,4 +1,5 @@
 name: ChartScope abstain discover compose
+# Smoke: chart-rows-sketch → chartscope-gemma-sketch hold + parity pytest
 
 on:
   push:
