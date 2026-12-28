@@ -9,12 +9,23 @@ from pathlib import Path
 
 from .dataset import generate_dataset
 from .inference import run_inference, run_oracle
-from .multichart import generate_multichart_dataset, run_multichart, score_multichart, write_multichart_report
-from .practice import MAX_GROUPS, write_practice_page
+from .mineru_candidates import write_mineru_template
+from .multichart import (
+    generate_multichart_dataset,
+    run_multichart,
+    score_multichart,
+    write_multichart_report,
+)
 from .pdf_corpus import build_pdf_corpus
+from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
-from .temporal import generate_temporal_dataset, run_temporal, score_temporal, write_temporal_report
+from .temporal import (
+    generate_temporal_dataset,
+    run_temporal,
+    score_temporal,
+    write_temporal_report,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,10 +66,28 @@ def _parser() -> argparse.ArgumentParser:
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
     demo.add_argument("--out", type=Path, required=True)
 
-    pdf_corpus = subparsers.add_parser("pdf-corpus", help="build a benchmark from annotated local PDF chart crops")
-    pdf_corpus.add_argument("action", choices=("build",))
-    pdf_corpus.add_argument("--manifest", type=Path, required=True, help="JSONL crop and answer annotations")
-    pdf_corpus.add_argument("--out", type=Path, required=True, help="new or empty dataset directory")
+    pdf_corpus = subparsers.add_parser("pdf-corpus", help="build or prepare a benchmark from local PDF charts")
+    pdf_commands = pdf_corpus.add_subparsers(dest="pdf_action", required=True)
+    pdf_build = pdf_commands.add_parser("build", help="build a dataset from reviewed crop annotations")
+    pdf_build.add_argument("--manifest", type=Path, required=True, help="JSONL crop and answer annotations")
+    pdf_build.add_argument("--out", type=Path, required=True, help="new or empty dataset directory")
+    mineru_template = pdf_commands.add_parser(
+        "mineru-template",
+        help="write reviewable crop candidates from MinerU Middle JSON 2.1",
+    )
+    mineru_template.add_argument("--middle-json", type=Path, required=True)
+    mineru_template.add_argument("--source-pdf", type=Path, required=True)
+    mineru_template.add_argument("--manifest-out", type=Path, required=True)
+    mineru_template.add_argument("--split", choices=("dev", "eval"), required=True)
+    mineru_template.add_argument(
+        "--license", required=True, help="source license or terms, or 'unknown'"
+    )
+    mineru_template.add_argument(
+        "--redistribution-status",
+        choices=("allowed", "not_allowed", "unknown"),
+        required=True,
+    )
+    mineru_template.add_argument("--source-url", default="", help="public source URL, if available")
 
     multichart = subparsers.add_parser("multichart", help="generate and evaluate paired-chart reasoning")
     multichart_commands = multichart.add_subparsers(dest="multichart_command", required=True)
@@ -121,7 +150,23 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Offline fixture report: {report}")
             print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
         elif args.command == "pdf-corpus":
-            print(json.dumps(build_pdf_corpus(args.manifest, args.out), indent=2))
+            if args.pdf_action == "build":
+                print(json.dumps(build_pdf_corpus(args.manifest, args.out), indent=2))
+            else:
+                print(
+                    json.dumps(
+                        write_mineru_template(
+                            args.middle_json,
+                            args.source_pdf,
+                            args.manifest_out,
+                            split=args.split,
+                            license_name=args.license,
+                            redistribution_status=args.redistribution_status,
+                            source_url=args.source_url,
+                        ),
+                        indent=2,
+                    )
+                )
         elif args.command == "multichart":
             if args.multichart_command == "generate":
                 print(json.dumps(generate_multichart_dataset(args.out), indent=2))
@@ -156,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(f"Offline temporal fixture report: {report}")
                 print("Fixture results check frame-replay logic only; they are not model evidence.")
-    except (OSError, ValueError, RuntimeError, KeyError, json.JSONDecodeError) as exc:
+    except (OSError, TypeError, ValueError, RuntimeError, KeyError, json.JSONDecodeError) as exc:
         print(f"chartscope: {exc}", file=sys.stderr)
         return 2
     return 0
