@@ -4,6 +4,40 @@ ChartScope can turn manually annotated chart regions from local PDF files into a
 
 This workflow does not detect charts or generate answers. A person selects a crop, writes each question, and checks each answer against visible chart evidence. Do not ask a question that needs a caption, legend, or text outside the crop.
 
+## Prepare crop candidates from MinerU
+
+The optional `mineru-template` command reads local MinerU Middle JSON 2.1 output. It finds
+`chart` and `image` blocks, uses each body bounding box, and converts normalized coordinates to
+PDF page points. It writes a JSONL template beside the source PDF. The template has no questions,
+answers, or chart-family labels. Review each crop and add those labels by hand before you run
+`build`. Candidate extraction does not measure MinerU detection accuracy.
+
+ChartScope does not install or run MinerU. Run MinerU separately and export Middle JSON 2.1 with
+its `docvortex_layout` page dimensions. ChartScope reads the local JSON and PDF only. It does not
+send either file to a service. It requires source transforms to be absent for candidate pages.
+Current PDF corpus building also requires unrotated source pages. Check the source document terms
+before you share the manifest, crops, or benchmark data.
+
+```sh
+uv run chartscope pdf-corpus mineru-template \
+  --middle-json ./mineru-output/middle_json.json \
+  --source-pdf ./report.pdf \
+  --manifest-out ./mineru-crops.jsonl \
+  --split eval \
+  --license "CC BY 4.0" \
+  --redistribution-status allowed
+```
+
+The source PDF must be inside the manifest output directory. This keeps the generated
+`source_pdf` value relative and portable. The command will not replace an existing manifest.
+Each generated row has an empty `chart_family`, an empty `questions` list, and an empty `answers`
+object. Add a chart-family label, at least one question, and its reviewed answer with a short note
+that cites visible evidence. The `build` command rejects rows that still need these labels.
+
+This adapter follows MinerU's published Middle JSON 2.1 contract. It reads `extensions` for
+`docvortex_layout` page dimensions and uses `chart_body.bbox` or `image_body.bbox` for precise
+crops. See [MinerU's output contract](https://github.com/opendatalab/MinerU/blob/master/docs/en/reference/output_files.md).
+
 ## Install
 
 Install the optional PDF renderer:
@@ -42,7 +76,7 @@ The builder renders and validates the full corpus in a temporary directory besid
 
 ## Build and evaluate
 
-Run these commands from the repository root. Replace the manifest and output paths with your files:
+Run the build commands from the repository root. Replace the manifest and output paths with your files:
 
 ```sh
 uv run chartscope pdf-corpus build --manifest ./my-crops.jsonl --out ./data/my-pdf-corpus
