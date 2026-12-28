@@ -10,6 +10,7 @@ from chartscope.scoring import (
     _answer_map,
     _answerability_group_bootstrap,
     _confidence_calibration,
+    _confidence_cluster_bootstrap,
     _direction_alias,
     _is_correct,
     _risk_coverage,
@@ -118,6 +119,28 @@ def test_risk_coverage_is_unavailable_without_confident_attempts() -> None:
     assert result["base_risk"] is None
     assert result["area_under_risk_coverage"] is None
     assert result["points"] == []
+
+
+def test_confidence_bootstrap_is_deterministic_and_resamples_source_clusters() -> None:
+    rows = [
+        {"chart_family": family, "source_seed": seed, "confidence": confidence,
+         "correct": correct, "question_id": question}
+        for family, seed, confidence, correct, question in (
+            ("bar", 1, 0.9, True, "a"), ("bar", 1, 0.2, False, "b"),
+            ("bar", 2, 0.7, False, "a"), ("bar", 2, 0.4, True, "b"),
+            ("line", 3, 0.8, True, "a"), ("line", 3, 0.1, False, "b"),
+            ("line", 4, 0.6, False, "a"), ("line", 4, 0.3, True, "b"),
+        )
+    ]
+
+    first = _confidence_cluster_bootstrap(rows, draws=200, seed=29)
+    second = _confidence_cluster_bootstrap(rows, draws=200, seed=29)
+
+    assert first == second
+    assert first["clusters"] == 4
+    assert set(first["intervals_95"]) == {"brier_score", "expected_calibration_error", "risk_coverage_area"}
+    assert all(0 <= low <= high <= 1 for low, high in first["intervals_95"].values())
+    assert _confidence_cluster_bootstrap(rows[:2], draws=20)["intervals_95"] is None
 
 
 def test_primary_evaluation_confidence_metric_recomputes_from_saved_scores() -> None:

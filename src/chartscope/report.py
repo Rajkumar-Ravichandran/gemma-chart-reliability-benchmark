@@ -160,6 +160,13 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     interval_result = overall["accuracy_all_cluster_bootstrap"]
     interval = interval_result.get("accuracy_all_95_ci")
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
+    confidence_intervals = overall["confidence_cluster_bootstrap"]
+    confidence_ci = confidence_intervals.get("intervals_95") or {}
+
+    def confidence_ci_text(metric: str) -> str:
+        bounds = confidence_ci.get(metric)
+        return f"[{_fmt(bounds[0])}, {_fmt(bounds[1])}]" if bounds else "not estimable"
+
     lines = [
         "# ChartScope evaluation report",
         "",
@@ -191,14 +198,17 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| Confidence Brier score (attempted answers only) | {_fmt(overall['confidence_brier_answered'])} (n={overall['confidence_answered_n']}) |",
         f"| Confidence expected calibration error (10 equal-width bins; attempted answers) | {_fmt(overall['confidence_calibration']['expected_calibration_error'])} (n={overall['confidence_calibration']['n']}) |",
         f"| Confidence risk-coverage area (attempted answers; lower is better) | {_fmt(overall['confidence_risk_coverage']['area_under_risk_coverage'])} (n={overall['confidence_risk_coverage']['n']}; base risk={_fmt(overall['confidence_risk_coverage']['base_risk'])}) |",
+        f"| 95% source-cluster bootstrap CI: Brier / ECE / risk-coverage area | {confidence_ci_text('brier_score')} / {confidence_ci_text('expected_calibration_error')} / {confidence_ci_text('risk_coverage_area')} |",
         f"| Mean inference latency | {_fmt(overall['mean_latency_seconds'])} seconds/chart |",
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
         f"| Independent source seed clusters | {overall['source_seed_clusters']} |",
         f"| Visual style presets | {overall['style_presets']} |",
         "",
-        "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions. "
-        "Abstentions and invalid numeric responses are excluded. Bias is prediction minus gold; "
-        "positive bias means overestimation.",
+        (
+            "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions. "
+            "Abstentions and invalid numeric responses are excluded. Bias is prediction minus gold; "
+            "positive bias means overestimation."
+        ),
         "",
         "## Scatter direction sensitivity (secondary)",
         "",

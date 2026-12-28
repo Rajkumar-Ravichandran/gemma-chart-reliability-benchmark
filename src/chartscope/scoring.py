@@ -422,6 +422,61 @@ def _cluster_bootstrap(rows: list[dict[str, Any]], draws: int = 1000, seed: int 
     }
 
 
+def _confidence_cluster_bootstrap(
+    rows: list[dict[str, Any]], draws: int = 1000, seed: int = 20261228
+) -> dict[str, Any]:
+    """Bootstrap confidence metrics by source-seed clusters within chart family."""
+    if draws < 1:
+        raise ValueError("Bootstrap draw count must be positive")
+    by_family: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        confidence = row.get("confidence")
+        if confidence is not None and math.isfinite(confidence) and 0 <= confidence <= 1:
+            by_family[row["chart_family"]][int(row["source_seed"])].append(row)
+    result: dict[str, Any] = {
+        "method": "stratified source-seed cluster percentile bootstrap; questions and styles stay clustered",
+        "draws": draws,
+        "clusters": sum(len(clusters) for clusters in by_family.values()),
+        "intervals_95": None,
+    }
+    if not by_family or any(len(clusters) < 2 for clusters in by_family.values()):
+        result["reason"] = "at least two source seeds per chart family with valid confidence are required"
+        return result
+
+    rng = random.Random(seed)
+    estimates: dict[str, list[float]] = {
+        "brier_score": [],
+        "expected_calibration_error": [],
+        "risk_coverage_area": [],
+    }
+    for _ in range(draws):
+        sample: list[dict[str, Any]] = []
+        for clusters in by_family.values():
+            keys = list(clusters)
+            for _ in keys:
+                sample.extend(clusters[rng.choice(keys)])
+        brier = sum(
+            (row["confidence"] - float(row["correct"])) ** 2 for row in sample
+        ) / len(sample)
+        ece = _confidence_calibration(sample)["expected_calibration_error"]
+        risk_area = _risk_coverage(sample)["area_under_risk_coverage"]
+        estimates["brier_score"].append(brier)
+        if ece is not None:
+            estimates["expected_calibration_error"].append(ece)
+        if risk_area is not None:
+            estimates["risk_coverage_area"].append(risk_area)
+
+    intervals = {}
+    for name, values in estimates.items():
+        values.sort()
+        intervals[name] = (
+            [values[int(0.025 * (draws - 1))], values[int(0.975 * (draws - 1))]]
+            if len(values) == draws else None
+        )
+    result["intervals_95"] = intervals
+    return result
+
+
 def _wilson_95_ci(successes: int, total: int) -> list[float] | None:
     if total < 1:
         return None
@@ -658,6 +713,7 @@ def score_run(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
         slices[group_name] = {name: _summary(group) for name, group in sorted(groups.items())}
     summary = _summary(rows)
     summary["accuracy_all_cluster_bootstrap"] = _cluster_bootstrap(rows)
+    summary["confidence_cluster_bootstrap"] = _confidence_cluster_bootstrap(rows)
     summary["paired_consistency"] = _paired_consistency(rows)
     if split == "robustness":
         summary["paired_quality_stress"] = _paired_quality_stress(rows)
