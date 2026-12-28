@@ -38,6 +38,8 @@ All crops from one PDF must use the same split. This keeps related charts out of
 
 The builder removes URL credentials, query parameters, and fragments from stored citations. Use a public base URL for provenance. It rejects unsafe crop IDs because the ID becomes part of an output filename.
 
+The builder renders and validates the full corpus in a temporary directory beside the output path. It publishes the corpus with one directory rename. If validation or rendering fails, it leaves an existing empty output directory unchanged and removes the temporary files.
+
 ## Build and evaluate
 
 Run these commands from the repository root. Replace the manifest and output paths with your files:

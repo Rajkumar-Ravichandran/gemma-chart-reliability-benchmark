@@ -135,6 +135,36 @@ def test_pdf_corpus_rejects_rotated_page_with_clear_message(tmp_path: Path) -> N
         build_pdf_corpus(manifest, tmp_path / "data")
 
 
+def test_failed_pdf_corpus_build_leaves_output_directory_empty(tmp_path: Path) -> None:
+    source = tmp_path / "report.pdf"
+    _pdf(source)
+    first = _record("valid-chart", source.name)
+    later_invalid = _record("invalid-chart", source.name)
+    later_invalid["page_index"] = 1
+    manifest = _manifest(tmp_path / "manifest.jsonl", [first, later_invalid])
+    output = tmp_path / "data"
+    output.mkdir()
+
+    with pytest.raises(ValueError, match="Invalid or excessive page count"):
+        build_pdf_corpus(manifest, output)
+
+    assert list(output.iterdir()) == []
+    assert list(tmp_path.glob(".data.chartscope-*")) == []
+
+
+def test_pdf_corpus_publishes_into_an_existing_empty_directory(tmp_path: Path) -> None:
+    source = tmp_path / "report.pdf"
+    _pdf(source)
+    manifest = _manifest(tmp_path / "manifest.jsonl", [_record("chart-a", source.name)])
+    output = tmp_path / "data"
+    output.mkdir()
+
+    build_pdf_corpus(manifest, output)
+
+    assert (output / "protocol.json").is_file()
+    assert (output / "images/eval/chart-a.png").is_file()
+
+
 def test_pdf_corpus_requires_visible_answer_evidence(tmp_path: Path) -> None:
     source = tmp_path / "report.pdf"
     _pdf(source)
@@ -160,6 +190,22 @@ def test_pdf_corpus_removes_url_credentials_and_query_tokens(tmp_path: Path) -> 
     )
     serialized = (tmp_path / "data/protocol.json").read_text()
     assert "secret" not in serialized and "token=private" not in serialized
+
+
+def test_pdf_corpus_preserves_ipv6_source_url_syntax(tmp_path: Path) -> None:
+    source = tmp_path / "report.pdf"
+    _pdf(source)
+    record = _record("chart-a", source.name)
+    record["source_url"] = (
+        "https://user:secret@[2001:db8::1]:8443/report.pdf?token=private"
+    )
+    manifest = _manifest(tmp_path / "manifest.jsonl", [record])
+
+    protocol = build_pdf_corpus(manifest, tmp_path / "data")
+
+    assert protocol["source_documents"][0]["source_url"] == (
+        "https://[2001:db8::1]:8443/report.pdf"
+    )
 
 
 def test_pdf_corpus_rejects_malformed_source_url_port(tmp_path: Path) -> None:

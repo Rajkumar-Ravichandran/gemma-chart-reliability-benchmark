@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -48,6 +50,8 @@ def _safe_source_url(value: str) -> str:
         port = parts.port
     except ValueError as exc:
         raise ValueError("source_url has an invalid port") from exc
+    if ":" in host:
+        host = f"[{host}]"
     if port is not None:
         host = f"{host}:{port}"
     return urlunsplit((parts.scheme, host, parts.path, "", ""))
@@ -183,6 +187,38 @@ def _validate_record(record: dict[str, Any], line_number: int) -> None:
 def build_pdf_corpus(
     manifest_path: str | Path, output_dir: str | Path
 ) -> dict[str, Any]:
+    """Build and validate a PDF corpus before publishing it with one rename.
+
+    Rendering happens in a temporary directory beside the destination. A failed
+    build leaves the destination unchanged and removes the temporary files.
+    """
+    manifest = Path(manifest_path).resolve(strict=True)
+    root = Path(output_dir).absolute()
+    _validate_output_directory(root)
+    root.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(
+        prefix=f".{root.name}.chartscope-", dir=root.parent
+    ) as temporary:
+        staging = Path(temporary) / "corpus"
+        protocol = _build_pdf_corpus_staged(manifest, staging)
+        _validate_output_directory(root)
+        os.replace(staging, root)
+        return protocol
+
+
+def _validate_output_directory(root: Path) -> None:
+    if root.is_symlink():
+        raise ValueError(f"Output directory must not be a symlink: {root}")
+    if root.exists() and not root.is_dir():
+        raise ValueError(f"Output path must be a directory: {root}")
+    if root.exists() and any(root.iterdir()):
+        raise ValueError(f"Output directory must be empty: {root}")
+
+
+def _build_pdf_corpus_staged(
+    manifest: Path, root: Path
+) -> dict[str, Any]:
     """Render annotated PDF rectangles and write isolated model input/gold files.
 
     Manifest coordinates use zero-based PDF page indices and unrotated page-point
@@ -195,14 +231,6 @@ def build_pdf_corpus(
             "PDF corpus support needs the optional dependency: pip install 'chartscope-benchmark[pdf]'"
         ) from exc
 
-    manifest = Path(manifest_path).resolve(strict=True)
-    root = Path(output_dir).absolute()
-    if root.is_symlink():
-        raise ValueError(f"Output directory must not be a symlink: {root}")
-    if root.exists() and not root.is_dir():
-        raise ValueError(f"Output path must be a directory: {root}")
-    if root.exists() and any(root.iterdir()):
-        raise ValueError(f"Output directory must be empty: {root}")
     manifest_root = manifest.parent.resolve(strict=True)
     records = _read_manifest(manifest)
     seen_crop_ids: set[str] = set()
