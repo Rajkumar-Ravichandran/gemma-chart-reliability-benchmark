@@ -20,11 +20,14 @@ ChartScope also has an optional workflow to create a local benchmark from PDF ch
 Python 3.13 or newer is required. The project is validated with Python 3.15.3. The offline fixture does not download any model or dataset.
 
 ```bash
-python3.15 -m venv .venv
+uv sync --locked --extra dev
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
 chartscope demo --out ./artifacts/offline-demo
 ```
+
+`uv.lock` pins the resolved versions for the runtime and optional project extras. `--locked` stops the command if `pyproject.toml` and the lock file differ.
+
+If you use pip, install the development extra with `python -m pip install -e '.[dev]'` after you activate your virtual environment.
 
 Open `./artifacts/offline-demo/report-fixture/report.md`. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
 
@@ -50,7 +53,8 @@ The smoke run tests one example in each chart-family/style cell. Run all three i
 See [RESULTS.md](RESULTS.md) for the full evaluation, a paired answerability result with retained model outputs, and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
 
 ```bash
-python -m pip install -e '.[mlx,dev]'
+uv sync --locked --extra mlx --extra dev
+source .venv/bin/activate
 chartscope generate --out ./artifacts/data
 
 # Evaluate abstention when a bar value is hidden, plus intact and irrelevant-removal controls.
@@ -76,6 +80,8 @@ chartscope score --data ./artifacts/data --run ./artifacts/run-question-only --o
 chartscope score --data ./artifacts/data --run ./artifacts/run-wrong-image --out ./artifacts/report-wrong-image
 chartscope score --data ./artifacts/data --run ./artifacts/run-oracle --out ./artifacts/report-oracle
 ```
+
+For pip, install the same extras with `python -m pip install -e '.[mlx,dev]'`.
 
 Question-only sends the exact questions without an image. Wrong-image pairs each question with another chart of the same family and visual style preset. The `oracle` command uses source answers as a scoring upper bound; it is explicitly not image-only inference or a model competitor.
 
