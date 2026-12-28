@@ -9,6 +9,7 @@ from chartscope.inference import run_inference, run_oracle
 from chartscope.scoring import (
     _answer_map,
     _answerability_group_bootstrap,
+    _cluster_bootstrap,
     _confidence_calibration,
     _confidence_cluster_bootstrap,
     _direction_alias,
@@ -28,6 +29,28 @@ def test_numeric_tolerance_and_categorical_exactness() -> None:
     assert _is_correct("12,34", {"answer": 1234, "answer_type": "numeric"}) == (False, None)
     assert _is_correct("Increasing.", {"answer": "increasing", "answer_type": "category"})[0]
     assert not _is_correct("decreasing", {"answer": "increasing", "answer_type": "category"})[0]
+
+
+def test_pdf_bootstrap_rejects_mixed_document_clusters() -> None:
+    rows = [
+        {
+            "chart_family": "bar",
+            "source_seed": 1,
+            "source_document_sha256": "a" * 64,
+            "correct": True,
+            "style_preset": "pdf_native_144dpi",
+        },
+        {
+            "chart_family": "line",
+            "source_seed": 2,
+            "correct": True,
+            "style_preset": "eval_reference",
+        },
+    ]
+    with pytest.raises(ValueError, match="cannot mix PDF and non-PDF"):
+        _cluster_bootstrap(rows, draws=5)
+    with pytest.raises(ValueError, match="cannot mix PDF and non-PDF"):
+        _confidence_cluster_bootstrap(rows, draws=5)
 
 
 def test_scatter_direction_alias_is_secondary_and_does_not_change_strict_score() -> None:

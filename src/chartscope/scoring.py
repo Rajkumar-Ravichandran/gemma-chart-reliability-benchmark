@@ -170,7 +170,7 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 scatter_direction_alias_correct = (
                     predicted_direction is not None and predicted_direction == expected_direction
                 )
-            output.append({
+            parsed_row = {
                 "example_id": example_id,
                 "question_id": qid,
                 "chart_family": source["chart_family"],
@@ -200,7 +200,10 @@ def _parse_predictions(records: list[dict[str, Any]], input_by_id: dict[str, dic
                 "inference_error": record.get("error"),
                 "latency_seconds": _latency_seconds(record.get("latency_seconds")),
                 "control": record.get("control", "image"),
-            })
+            }
+            if source.get("source_document_sha256"):
+                parsed_row["source_document_sha256"] = source["source_document_sha256"]
+            output.append(parsed_row)
     return output
 
 
@@ -266,6 +269,9 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "inference_errors": sum(bool(row["inference_error"]) for row in rows),
         "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
     }
+    document_hashes = {row["source_document_sha256"] for row in rows if row.get("source_document_sha256")}
+    if document_hashes:
+        result["source_document_clusters"] = len(document_hashes)
     unanswerable = [row for row in rows if row.get("answerability") == "unanswerable"]
     if unanswerable:
         answerable = [row for row in rows if row.get("answerability") == "answerable"]
@@ -395,8 +401,45 @@ def _risk_coverage(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _pdf_document_groups(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]] | None:
+    document_rows = [row for row in rows if row.get("source_document_sha256")]
+    if not document_rows:
+        return None
+    if len(document_rows) != len(rows):
+        raise ValueError("A scored run cannot mix PDF and non-PDF examples")
+    by_document: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        by_document[row["source_document_sha256"]].append(row)
+    return by_document
+
+
 def _cluster_bootstrap(rows: list[dict[str, Any]], draws: int = 1000, seed: int = 20261210) -> dict[str, Any]:
     """Stratified bootstrap by chart-family/source-seed; questions/styles stay clustered."""
+    by_document = _pdf_document_groups(rows)
+    if by_document is not None:
+        if len(by_document) < 2:
+            return {
+                "method": "source-document cluster bootstrap; chart families and questions stay clustered",
+                "draws": draws,
+                "accuracy_all_95_ci": None,
+                "reason": "at least two independent source PDFs are required",
+            }
+        rng = random.Random(seed)
+        document_ids = list(by_document)
+        estimates = []
+        for _ in range(draws):
+            sample = [row for _ in document_ids for row in by_document[rng.choice(document_ids)]]
+            estimates.append(sum(row["correct"] for row in sample) / len(sample))
+        estimates.sort()
+        return {
+            "method": "source-document cluster percentile bootstrap; chart families and questions stay clustered",
+            "draws": draws,
+            "accuracy_all_95_ci": [
+                estimates[int(0.025 * (draws - 1))],
+                estimates[int(0.975 * (draws - 1))],
+            ],
+            "clusters": len(by_document),
+        }
     by_family: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
         by_family[row["chart_family"]][int(row["source_seed"])].append(row)
@@ -428,6 +471,48 @@ def _confidence_cluster_bootstrap(
     """Bootstrap confidence metrics by source-seed clusters within chart family."""
     if draws < 1:
         raise ValueError("Bootstrap draw count must be positive")
+    document_groups = _pdf_document_groups(rows)
+    if document_groups is not None:
+        by_document: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in rows:
+            confidence = row.get("confidence")
+            if confidence is not None and math.isfinite(confidence) and 0 <= confidence <= 1:
+                by_document[row["source_document_sha256"]].append(row)
+        result: dict[str, Any] = {
+            "method": "source-document cluster percentile bootstrap; chart families and questions stay clustered",
+            "draws": draws,
+            "clusters": len(by_document),
+            "intervals_95": None,
+        }
+        if len(by_document) < 2:
+            result["reason"] = "at least two source PDFs with valid confidence are required"
+            return result
+        rng = random.Random(seed)
+        document_ids = list(by_document)
+        estimates: dict[str, list[float]] = {
+            "brier_score": [],
+            "expected_calibration_error": [],
+            "risk_coverage_area": [],
+        }
+        for _ in range(draws):
+            sample = [row for _ in document_ids for row in by_document[rng.choice(document_ids)]]
+            estimates["brier_score"].append(sum(
+                (row["confidence"] - float(row["correct"])) ** 2 for row in sample
+            ) / len(sample))
+            ece = _confidence_calibration(sample)["expected_calibration_error"]
+            risk_area = _risk_coverage(sample)["area_under_risk_coverage"]
+            if ece is not None:
+                estimates["expected_calibration_error"].append(ece)
+            if risk_area is not None:
+                estimates["risk_coverage_area"].append(risk_area)
+        result["intervals_95"] = {
+            name: (
+                [values[int(0.025 * (draws - 1))], values[int(0.975 * (draws - 1))]]
+                if len(values) == draws else None
+            )
+            for name, values in estimates.items()
+        }
+        return result
     by_family: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
         confidence = row.get("confidence")

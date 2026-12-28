@@ -13,6 +13,7 @@ dependencies = ["Pillow==13.0.0"]
 [project.optional-dependencies]
 dev = ["pytest>=9.0,<10"]
 mlx = ["mlx-vlm==0.8.4; platform_system == 'Darwin' and platform_machine == 'arm64'"]
+pdf = ["PyMuPDF>=1.26,<3"]
 
 [project.scripts]
 chartscope = "chartscope.cli:main"
