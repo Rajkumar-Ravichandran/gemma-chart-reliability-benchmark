@@ -374,8 +374,16 @@ def resolve_dataset_image(root: str | Path, image: str | Path) -> Path:
 
 
 def validate_split_isolation(root: str | Path) -> None:
-    """Fail closed if source seeds or template families cross dev/eval."""
+    """Fail closed if dataset source groups cross or leak between splits."""
     base = Path(root)
+    protocol_path = base / "protocol.json"
+    if protocol_path.is_file():
+        protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+        if protocol.get("dataset_type") == "pdf_chart_corpus":
+            from .pdf_corpus import validate_pdf_corpus
+
+            validate_pdf_corpus(base, protocol)
+            return
     dev = read_jsonl(base / "inputs" / "dev.jsonl")
     evaluation = read_jsonl(base / "inputs" / "eval.jsonl")
     dev_seeds = {row["source_seed"] for row in dev}

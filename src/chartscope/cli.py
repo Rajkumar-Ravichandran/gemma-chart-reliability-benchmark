@@ -11,6 +11,7 @@ from .dataset import generate_dataset
 from .inference import run_inference, run_oracle
 from .multichart import generate_multichart_dataset, run_multichart, score_multichart, write_multichart_report
 from .practice import MAX_GROUPS, write_practice_page
+from .pdf_corpus import build_pdf_corpus
 from .report import write_report
 from .scoring import score_run
 from .temporal import generate_temporal_dataset, run_temporal, score_temporal, write_temporal_report
@@ -53,6 +54,11 @@ def _parser() -> argparse.ArgumentParser:
 
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
     demo.add_argument("--out", type=Path, required=True)
+
+    pdf_corpus = subparsers.add_parser("pdf-corpus", help="build a benchmark from annotated local PDF chart crops")
+    pdf_corpus.add_argument("action", choices=("build",))
+    pdf_corpus.add_argument("--manifest", type=Path, required=True, help="JSONL crop and answer annotations")
+    pdf_corpus.add_argument("--out", type=Path, required=True, help="new or empty dataset directory")
 
     multichart = subparsers.add_parser("multichart", help="generate and evaluate paired-chart reasoning")
     multichart_commands = multichart.add_subparsers(dest="multichart_command", required=True)
@@ -114,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
             report = write_report(score_run(data_dir, run_dir), report_dir)
             print(f"Offline fixture report: {report}")
             print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
+        elif args.command == "pdf-corpus":
+            print(json.dumps(build_pdf_corpus(args.manifest, args.out), indent=2))
         elif args.command == "multichart":
             if args.multichart_command == "generate":
                 print(json.dumps(generate_multichart_dataset(args.out), indent=2))

@@ -4,6 +4,8 @@
 
 This repository contains a controlled synthetic benchmark, not evidence about performance on real business, scientific, or news charts. It deliberately separates visual reading from reasoning and keeps model inputs separate from source data and answer labels. The evaluation styles are held-out parameter presets in the same renderer; they are not independent chart templates.
 
+ChartScope also has an optional workflow to create a local benchmark from manually annotated chart crops in PDFs. It sends the crops through the existing inference and scoring pipeline, keeps source answers out of model inputs, and groups uncertainty estimates by source document. It does not detect charts or infer answers automatically. See [PDF chart corpus](docs/pdf-corpus.md) for setup, manifest format, licensing, and limits.
+
 ## Why this is a useful DS project
 
 - Deterministic, versioned synthetic data with known answers and explicit split isolation.
