@@ -43,7 +43,7 @@ def _ship_decision(portable_path: Path) -> str:
             str(receipt.resolve()),
         ],
     ):
-        proc = subprocess.run(cmd, cwd=TRACEBENCH, env=env, capture_output=True, text=True)
+        proc = subprocess.run(cmd, check=False, cwd=TRACEBENCH, env=env, capture_output=True, text=True)
         assert proc.returncode in (0, 1), proc.stderr or proc.stdout
     return json.loads(receipt.read_text(encoding="utf-8"))["decision"]
 
@@ -64,6 +64,7 @@ def test_compose_rows_match_hub_sketch_hold() -> None:
                 str(tmp_path),
                 "--tracebench-import",
             ],
+            check=False,
             cwd=ROOT,
             env={**os.environ, "TRACEBENCH_ROOT": str(TRACEBENCH)},
             capture_output=True,

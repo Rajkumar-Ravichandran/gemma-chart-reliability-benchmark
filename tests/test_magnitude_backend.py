@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -18,7 +19,7 @@ class FakeResponse:
     def __init__(self, payload: dict) -> None:
         self.payload = json.dumps(payload).encode()
 
-    def __enter__(self) -> FakeResponse:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_args: object) -> None:

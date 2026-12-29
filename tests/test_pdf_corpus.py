@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from chartscope.inference import run_inference
 from chartscope.cli import main
+from chartscope.inference import run_inference
 from chartscope.pdf_corpus import build_pdf_corpus, validate_pdf_corpus
 from chartscope.scoring import score_run
 

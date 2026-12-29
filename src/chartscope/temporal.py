@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .dataset import NUMERIC_TOLERANCE_ABS, NUMERIC_TOLERANCE_REL, read_jsonl, resolve_dataset_image
+from .dataset import (
+    NUMERIC_TOLERANCE_ABS,
+    NUMERIC_TOLERANCE_REL,
+    read_jsonl,
+    resolve_dataset_image,
+)
 from .fileio import write_text_atomically
 from .inference import (
     MODEL_ID,

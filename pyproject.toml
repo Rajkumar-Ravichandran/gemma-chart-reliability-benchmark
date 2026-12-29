@@ -28,3 +28,7 @@ markers = [
     "integration: offline tests that exercise a complete ChartScope workflow without model weights",
 ]
 
+[tool.ruff.lint]
+# Dataset validators use ValueError for malformed user files, including wrong JSON value types.
+ignore = ["TRY004"]
+

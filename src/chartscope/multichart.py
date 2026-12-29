@@ -13,11 +13,19 @@ from itertools import combinations_with_replacement
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont, __version__ as pillow_version
+from PIL import Image, ImageDraw, ImageFont
+from PIL import __version__ as pillow_version
 
 from .dataset import CHART_FAMILIES, _source_data, read_jsonl, resolve_dataset_image
 from .fileio import write_text_atomically
-from .inference import MODEL_ID, MODEL_REVISION, PROMPT_VERSION, _make_backend, _prepare_run_output, _write_run_outputs
+from .inference import (
+    MODEL_ID,
+    MODEL_REVISION,
+    PROMPT_VERSION,
+    _make_backend,
+    _prepare_run_output,
+    _write_run_outputs,
+)
 from .render import HEIGHT, WIDTH, render_chart
 from .scoring import _answer_map
 
@@ -223,7 +231,7 @@ def run_multichart(dataset_dir: str | Path, output_dir: str | Path, split: str =
         try:
             raw = backend.generate(resolve_dataset_image(root, row["image"]), row["questions"])
             error = None
-        except Exception as exc:  # Preserve per-chart failures so the run remains auditable.
+        except Exception as exc:  # noqa: BLE001 - record each inference failure and continue the run.
             raw, error = "", f"{type(exc).__name__}: {exc}"
         predictions.append({"example_id": row["example_id"], "raw_response": raw, "error": error,
                             "latency_seconds": time.perf_counter() - start})
