@@ -269,10 +269,22 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
     inputs, gold = validate_multichart_dataset(root)
     expected = {row["example_id"]: row for row in inputs[split]}
     labels = {row["example_id"]: row for row in gold[split]}
+    declared = metadata.get("evaluated_example_ids")
+    expected_ids = set(expected)
+    if (
+        not isinstance(declared, list)
+        or any(not isinstance(example_id, str) for example_id in declared)
+        or len(declared) != len(expected_ids)
+        or set(declared) != expected_ids
+    ):
+        raise ValueError("run must cover every example in the declared split")
     records = read_jsonl(run / "predictions.jsonl")
     ids = [row.get("example_id") for row in records]
-    declared = metadata.get("evaluated_example_ids")
-    if len(ids) != len(set(ids)) or set(ids) != set(declared or []) or not set(ids) <= set(expected):
+    if (
+        any(not isinstance(example_id, str) for example_id in ids)
+        or len(ids) != len(set(ids))
+        or set(ids) != expected_ids
+    ):
         raise ValueError("run must contain exactly its declared examples")
     rows = []
     for record in records:
