@@ -210,21 +210,26 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             "positive bias means overestimation."
         ),
         "",
-        "## Scatter direction sensitivity (secondary)",
-        "",
-        "The primary score uses strict normalized category matching. This secondary view treats `positive` as `increasing` and `negative` as `decreasing` for scatter association questions only; it does not change primary accuracy.",
-        "",
-        "| Measure | Result |",
-        "|---|---:|",
-        f"| Strict accuracy on scatter association questions | {_fmt(overall['scatter_direction_sensitivity']['strict_accuracy'])} (n={overall['scatter_direction_sensitivity']['n']}) |",
-        f"| Alias-aware accuracy | {_fmt(overall['scatter_direction_sensitivity']['alias_aware_accuracy'])} |",
-        f"| Correct only after polarity alias | {overall['scatter_direction_sensitivity']['synonym_rescues']} |",
-        "",
         "## Task families",
         "",
         "| Task family | n | Numeric n | Accuracy (all) | Coverage | Numeric MAE | Numeric RMSE | Numeric bias |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    scatter = overall["scatter_direction_sensitivity"]
+    if scatter["n"] > 0:
+        task_families_index = lines.index("## Task families")
+        lines[task_families_index:task_families_index] = [
+            "## Scatter direction sensitivity (secondary)",
+            "",
+            "The primary score uses strict normalized category matching. This secondary view treats `positive` as `increasing` and `negative` as `decreasing` for scatter association questions only; it does not change primary accuracy.",
+            "",
+            "| Measure | Result |",
+            "|---|---:|",
+            f"| Strict accuracy on scatter association questions | {_fmt(scatter['strict_accuracy'])} (n={scatter['n']}) |",
+            f"| Alias-aware accuracy | {_fmt(scatter['alias_aware_accuracy'])} |",
+            f"| Correct only after polarity alias | {scatter['synonym_rescues']} |",
+            "",
+        ]
     for name, values in scored["slices"]["task_family"].items():
         lines.append(f"| {name} | {values['n']} | {values['numeric_n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} | {_fmt(values['numeric_mae'])} | {_fmt(values['numeric_rmse'])} | {_fmt(values['numeric_bias'])} |")
     answerability = overall.get("answerability")
@@ -313,13 +318,17 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             )
     if scored["run"].get("split") != "robustness":
         pair = overall["paired_consistency"]
-        lines.extend([
-            "",
-            "## Paired transformations",
-            "",
-            f"- Answer-preserving visual consistency: {_fmt(pair['answer_preserving_pair_consistency'])} (n={pair['answer_preserving_pairs_n']}).",
-            f"- Expected relation under the labeled ×2 scale change: {_fmt(pair['scaled_axis_expected_relation_rate'])} (n={pair['scaled_axis_pairs_n']}).",
-        ])
+        pair_lines = []
+        if pair["answer_preserving_pairs_n"] > 0:
+            pair_lines.append(
+                f"- Answer-preserving visual consistency: {_fmt(pair['answer_preserving_pair_consistency'])} (n={pair['answer_preserving_pairs_n']})."
+            )
+        if pair["scaled_axis_pairs_n"] > 0:
+            pair_lines.append(
+                f"- Expected relation under the labeled ×2 scale change: {_fmt(pair['scaled_axis_expected_relation_rate'])} (n={pair['scaled_axis_pairs_n']})."
+            )
+        if pair_lines:
+            lines.extend(["", "## Paired transformations", "", *pair_lines])
     lines.extend([
         "",
         "## Error gallery",
