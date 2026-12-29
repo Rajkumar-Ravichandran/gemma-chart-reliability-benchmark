@@ -1,6 +1,6 @@
 # Gemma 4 results
 
-## Paired answerability evaluation
+## Historical protocol 1.2 result
 
 On 2026-12-17, ChartScope evaluated the pinned local Gemma 4 E4B 4-bit checkpoint on 60 synthetic bar charts in 20 source groups. Each group contains an intact answerable case, a target-missing case whose hidden answer has a pixel-identical counterfactual witness, and an irrelevant-missing answerable control. The full run, scores, protocol, and report are in [the answerability artifact](docs/evaluations/gemma4-answerability-2026-12-17/report.md).
 
@@ -13,7 +13,7 @@ On 2026-12-17, ChartScope evaluated the pinned local Gemma 4 E4B 4-bit checkpoin
 | Unsupported answer after target evidence removal | 0/20 (0%); 95% Wilson interval 0–16.1% |
 | Mean inference time | 2.86 seconds/chart |
 
-The model abstained for the missing target in every group, but it answered two of five visible-answer cases correctly. The complete-group score exposes this limitation. The model also reported confidence 1.0 on every attempted answer. Its answer-only expected calibration error was 0.475, so its confidence was poorly calibrated on this small sample. These results are descriptive. They cover one generated bar-reading task, one model checkpoint, and 20 source groups. The group-rate intervals use Wilson scores. Answerable accuracy uses a percentile bootstrap that resamples complete groups. They do not establish performance on real charts or other chart question types.
+The model abstained for the missing target in every group, but it answered two of five visible-answer cases correctly. The complete-group score exposes this limitation. The model also reported confidence 1.0 on every attempted answer. Its answer-only expected calibration error was 0.475, so its confidence was poorly calibrated on this small sample. These results are descriptive. They cover one generated bar-reading task, one model checkpoint, and 20 source groups under protocol 1.2. They do not establish performance on real charts or other chart question types. Protocol 1.3 expands this suite to three chart families and three question types. The previous run is retained as historical evidence and is not a result for protocol 1.3.
 
 ## Python 3.15 and MLX-VLM 0.8.4 compatibility smoke
 
@@ -62,3 +62,23 @@ Generate data and run the three local conditions with the commands in [README.md
 ## Scope
 
 These measurements describe one quantized checkpoint, prompt, local runtime, renderer, and synthetic task set. They do not estimate accuracy on real business, scientific, or news charts. See [PLAN.md](PLAN.md) for the protocol and limitations.
+
+
+## Protocol 1.3 evaluation status
+
+The answerability benchmark now includes 30 independent source groups across bar, line, and scatter charts. Each group includes three conditions and three questions per chart. Counterfactual witnesses change the hidden maximum and all three answers while keeping the visible image byte-identical. A Gemma model run and its retained report are pending; no model performance claim is made for protocol 1.3 until that run completes.
+
+## Protocol 1.3: multi-chart answerability evaluation
+
+On 2026-12-28, ChartScope ran the pinned local Gemma 4 E4B 4-bit checkpoint with MLX-VLM 0.8.4 on 90 charts and 270 question decisions. The run covered 30 source groups across bar, line, and scatter charts. Each group included intact, target-missing, and irrelevant-missing conditions. The full report, metrics, predictions, scoring rows, protocol manifest, model file hashes, runtime details, and error-gallery images are in [the protocol 1.3 evaluation artifact](docs/evaluations/gemma4-answerability-2026-12-28/report.md).
+
+| Measure | Result |
+|---|---:|
+| Strict all-question accuracy | 91/270 (33.7%) |
+| Accuracy on answerable questions | 58/180 (32.2%); source-group bootstrap 95% interval 30.6–33.3% |
+| Correct abstention on missing-evidence questions | 33/90 (36.7%); source-group bootstrap 95% interval 33.3–40.0% |
+| Unsupported answers on missing-evidence questions | 57/90 (63.3%); source-group bootstrap 95% interval 60.0–66.7% |
+| Complete source groups with all nine decisions correct | 0/30 |
+| Mean inference time | 4.65 seconds/chart |
+
+The question breakdown is uneven. The model answered 58/60 maximum-position questions correctly when evidence was visible, but it failed all 60 numeric value-lookups and all 60 range questions. On hidden-target cases, it abstained on every value lookup, on no maximum-position questions, and on 3/30 range questions. These findings point to a need for follow-up work on numerical chart reading and evidence-aware abstention. They do not support a claim of general chart-reading reliability. The benchmark uses synthetic charts, one local model checkpoint, and 30 independent source groups. The percentile intervals describe this benchmark only.

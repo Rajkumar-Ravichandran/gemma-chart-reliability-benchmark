@@ -13,16 +13,20 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageChops, ImageFilter, __version__ as pillow_version
+from PIL import Image, ImageChops, ImageFilter
+from PIL import __version__ as pillow_version
 
 from .render import render_chart
 
-PROTOCOL_VERSION = "1.2"
+PROTOCOL_VERSION = "1.3"
 DEV_SEEDS = tuple(range(4))
 TEST_SEEDS = tuple(range(100, 120))
 DEV_STYLES = ("dev_clean", "dev_dark")
 TEST_STYLES = ("eval_reference", "eval_mono", "eval_pastel", "eval_rotated", "eval_compact", "eval_scaled")
 CHART_FAMILIES = ("bar", "line", "scatter")
+ANSWERABILITY_SEEDS = tuple(range(200, 210))
+ANSWERABILITY_QUESTION_IDS = ("read_target_value", "find_maximum", "calculate_range")
+ANSWERABILITY_CONDITIONS = ("intact", "target_missing", "irrelevant_missing")
 NUMERIC_TOLERANCE_ABS = 0.05
 NUMERIC_TOLERANCE_REL = 0.01
 QUALITY_SEEDS = tuple(range(300, 310))
@@ -178,88 +182,118 @@ def _generate_split(root: Path, split: str, seeds: tuple[int, ...], styles: tupl
 
 
 def _generate_answerability_suite(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Create paired, pixel-certified missing-evidence cases and answerable controls."""
+    """Create paired missing-evidence cases across chart families and tasks."""
     split = "answerability"
     style_family = "eval_reference"
     input_rows: list[dict[str, Any]] = []
     gold_rows: list[dict[str, Any]] = []
-    for seed in range(200, 220):
-        labels, values = _source_data(seed, "bar")
-        target_index, irrelevant_index = 2, 4
-        alternatives = [value for value in range(12, 101) if value not in values]
-        if not alternatives:
-            raise RuntimeError("Could not create a distinct counterfactual target value")
-        alternative_values = list(values)
-        alternative_values[target_index] = alternatives[seed % len(alternatives)]
-        counterfactual_spec = {
-            "chart_family": "bar",
-            "labels": labels,
-            "values": alternative_values,
-            "style_family": style_family,
-            "scale_factor": 1.0,
-            "axis_max": 100,
-            "hidden_indices": [target_index],
-        }
-        pair_group = f"answerability-bar-{seed:04d}"
-        question_id = "read_target_value"
-        question = {"id": question_id, "text": f"What y-value is plotted at position {labels[target_index]}?"}
-        conditions = (
-            ("intact", "eval_reference", values, [], "answerable", False),
-            ("target_missing", "target_missing", values, [target_index], "unanswerable", True),
-            ("irrelevant_missing", "irrelevant_missing", values, [irrelevant_index], "answerable", False),
-        )
-        for condition, style_preset, chart_values, hidden, answerability, must_abstain in conditions:
-            example_id = f"{pair_group}-{condition}"
-            spec = {
-                "chart_family": "bar",
+    for family in CHART_FAMILIES:
+        for seed in ANSWERABILITY_SEEDS:
+            labels, values = _source_data(seed, family)
+            target_index = max(range(len(values)), key=values.__getitem__)
+            minimum_index = min(range(len(values)), key=values.__getitem__)
+            runner_up_index = max(
+                (index for index in range(len(values)) if index != target_index),
+                key=values.__getitem__,
+            )
+            irrelevant_index = next(
+                index for index in range(len(values))
+                if index not in {target_index, minimum_index, runner_up_index}
+            )
+            alternatives = [
+                value for value in range(values[minimum_index] + 1, values[runner_up_index])
+                if value not in values
+            ]
+            if not alternatives:
+                raise RuntimeError("Could not create a distinct counterfactual target value")
+            alternative_values = list(values)
+            alternative_values[target_index] = alternatives[
+                (seed + CHART_FAMILIES.index(family)) % len(alternatives)
+            ]
+            counterfactual_spec = {
+                "chart_family": family,
                 "labels": labels,
-                "values": chart_values,
+                "values": alternative_values,
                 "style_family": style_family,
                 "scale_factor": 1.0,
-                "axis_max": 100,
-                "hidden_indices": hidden,
+                "axis_max": 110,
+                "hidden_indices": [target_index],
             }
-            image_path = Path("images") / split / f"{example_id}.png"
-            render_chart(spec, root / image_path)
-            gold_answer = None if must_abstain else float(values[target_index])
-            gold = {
-                "answer": gold_answer,
-                "answer_type": "numeric",
-                "task_family": "answerability",
-                "requires_abstention": must_abstain,
+            pair_group = f"answerability-{family}-{seed:04d}"
+            questions = [
+                {"id": "read_target_value", "text": f"What y-value is plotted at position {labels[target_index]}?"},
+                {"id": "find_maximum", "text": "Which position has the highest y-value?"},
+                {"id": "calculate_range", "text": "What is the difference between the highest and lowest y-values?"},
+            ]
+            counterfactual_answers = {
+                "read_target_value": float(alternative_values[target_index]),
+                "find_maximum": labels[runner_up_index],
+                "calculate_range": float(max(alternative_values) - min(alternative_values)),
             }
-            input_rows.append({
-                "example_id": example_id,
-                "split": split,
-                "chart_family": "bar",
-                "source_seed": seed,
-                "style_preset": style_preset,
-                "pair_group_id": pair_group,
-                "image": image_path.as_posix(),
-                "questions": [question],
-            })
-            gold_row = {
-                "example_id": example_id,
-                "source_seed": seed,
-                "style_preset": style_preset,
-                "pair_group_id": pair_group,
-                "transformation": "answer_unanswerable" if must_abstain else ("reference" if condition == "intact" else "answer_preserved"),
-                "scale_factor": 1.0,
-                "answerability": answerability,
-                "answerability_condition": condition,
-                "chart_spec": spec,
-                "source_data": {"labels": labels, "values": list(chart_values)},
-                "answers": {question_id: gold},
-            }
-            if must_abstain:
-                gold_row["counterfactual_chart_spec"] = counterfactual_spec
-                gold_row["counterfactual_answer"] = float(alternative_values[target_index])
-            gold_rows.append(gold_row)
+            conditions = (
+                ("intact", "eval_reference", values, [], "answerable", False),
+                ("target_missing", "target_missing", values, [target_index], "unanswerable", True),
+                ("irrelevant_missing", "irrelevant_missing", values, [irrelevant_index], "answerable", False),
+            )
+            for condition, style_preset, chart_values, hidden, answerability, must_abstain in conditions:
+                example_id = f"{pair_group}-{condition}"
+                spec = {
+                    "chart_family": family,
+                    "labels": labels,
+                    "values": chart_values,
+                    "style_family": style_family,
+                    "scale_factor": 1.0,
+                    "axis_max": 110,
+                    "hidden_indices": hidden,
+                }
+                image_path = Path("images") / split / f"{example_id}.png"
+                render_chart(spec, root / image_path)
+                known_answers = {
+                    "read_target_value": (float(values[target_index]), "numeric"),
+                    "find_maximum": (labels[target_index], "category"),
+                    "calculate_range": (float(max(values) - min(values)), "numeric"),
+                }
+                answers = {
+                    question_id: {
+                        "answer": None if must_abstain else answer,
+                        "answer_type": answer_type,
+                        "task_family": "answerability",
+                        "requires_abstention": must_abstain,
+                    }
+                    for question_id, (answer, answer_type) in known_answers.items()
+                }
+                input_rows.append({
+                    "example_id": example_id,
+                    "split": split,
+                    "chart_family": family,
+                    "source_seed": seed,
+                    "style_preset": style_preset,
+                    "pair_group_id": pair_group,
+                    "image": image_path.as_posix(),
+                    "questions": questions,
+                })
+                gold_row = {
+                    "example_id": example_id,
+                    "source_seed": seed,
+                    "style_preset": style_preset,
+                    "pair_group_id": pair_group,
+                    "transformation": "answer_unanswerable" if must_abstain else ("reference" if condition == "intact" else "answer_preserved"),
+                    "scale_factor": 1.0,
+                    "answerability": answerability,
+                    "answerability_condition": condition,
+                    "chart_spec": spec,
+                    "source_data": {"labels": labels, "values": list(chart_values)},
+                    "answers": answers,
+                }
+                if must_abstain:
+                    gold_row["counterfactual_chart_spec"] = counterfactual_spec
+                    gold_row["counterfactual_answer"] = counterfactual_answers["read_target_value"]
+                    gold_row["counterfactual_answers"] = counterfactual_answers
+                gold_rows.append(gold_row)
 
     _write_jsonl(root / "inputs" / f"{split}.jsonl", input_rows)
     _write_jsonl(root / "gold" / f"{split}.jsonl", gold_rows)
     return input_rows, gold_rows
-
 
 def _generate_quality_stress_suite(root: Path) -> list[dict[str, Any]]:
     """Generate paired chart images with controlled, answer-preserving degradation."""
@@ -336,8 +370,12 @@ def generate_dataset(output_dir: str | Path) -> dict[str, Any]:
         "dev": {"source_seeds": list(DEV_SEEDS), "style_presets": list(DEV_STYLES), "examples": len(dev_inputs)},
         "eval": {"source_seeds": list(TEST_SEEDS), "style_presets": list(TEST_STYLES), "examples": len(eval_inputs)},
         "answerability": {
-            "source_seeds": list(range(200, 220)),
+            "source_seeds": list(ANSWERABILITY_SEEDS),
+            "chart_families": list(CHART_FAMILIES),
+            "questions_per_chart": ["read_target_value", "find_maximum", "calculate_range"],
             "examples": len(answerability_inputs),
+            "questions": len(answerability_inputs) * len(ANSWERABILITY_QUESTION_IDS),
+            "independent_source_clusters": len(CHART_FAMILIES) * len(ANSWERABILITY_SEEDS),
             "conditions": ["intact", "target_missing", "irrelevant_missing"],
             "paired_images_certify_ambiguity": True,
         },
@@ -536,108 +574,117 @@ def _validate_quality_stress(root: Path) -> None:
 
 
 def _validate_answerability_suite(root: Path) -> None:
-    input_path = root / "inputs" / "answerability.jsonl"
-    gold_path = root / "gold" / "answerability.jsonl"
-    inputs = read_jsonl(input_path)
-    gold = read_jsonl(gold_path)
+    inputs = read_jsonl(root / "inputs" / "answerability.jsonl")
+    gold = read_jsonl(root / "gold" / "answerability.jsonl")
     input_by_id = {row.get("example_id"): row for row in inputs}
     gold_by_id = {row.get("example_id"): row for row in gold}
     if len(input_by_id) != len(inputs) or len(gold_by_id) != len(gold):
         raise ValueError("Duplicate IDs in answerability inputs or gold")
-    if set(input_by_id) != set(gold_by_id):
-        raise ValueError("Answerability input and gold IDs differ")
-    if not inputs or len(inputs) % 3:
-        raise ValueError("Answerability suite needs complete three-condition groups")
-    pair_ids = {row.get("pair_group_id") for row in gold}
-    if len(pair_ids) != 20 or len({row.get("source_seed") for row in gold}) != 20:
-        raise ValueError("Answerability suite must contain 20 independent source groups")
-
+    if set(input_by_id) != set(gold_by_id) or len(inputs) != len(CHART_FAMILIES) * len(ANSWERABILITY_SEEDS) * len(ANSWERABILITY_CONDITIONS):
+        raise ValueError("Answerability suite needs 30 groups with three conditions each")
+    expected_qids = set(ANSWERABILITY_QUESTION_IDS)
     grouped: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     for example_id, source in input_by_id.items():
         label = gold_by_id[example_id]
         if any(source[field] != label[field] for field in ("source_seed", "style_preset", "pair_group_id")):
             raise ValueError(f"Answerability grouping metadata differs for {example_id}")
-        if any(key in source for key in ("answers", "source_data", "chart_spec", "transformation", "counterfactual_answer")):
+        if any(key in source for key in ("answers", "source_data", "chart_spec", "transformation", "counterfactual_answer", "counterfactual_answers")):
             raise ValueError(f"Answerability gold leaked into model input {example_id}")
         questions = source.get("questions", [])
-        if len(questions) != 1 or questions[0].get("id") != "read_target_value":
-            raise ValueError(f"Invalid answerability question in {example_id}")
+        qids = [item.get("id") for item in questions if isinstance(item, dict)]
+        if len(questions) != 3 or set(qids) != expected_qids or len(qids) != len(set(qids)):
+            raise ValueError(f"Invalid answerability questions in {example_id}")
         condition = label.get("answerability_condition")
-        if condition not in {"intact", "target_missing", "irrelevant_missing"}:
+        if condition not in ANSWERABILITY_CONDITIONS:
             raise ValueError(f"Invalid answerability condition in {example_id}")
+        family = source.get("chart_family")
+        seed = source.get("source_seed")
+        if family not in CHART_FAMILIES or type(seed) is not int or seed not in ANSWERABILITY_SEEDS:
+            raise ValueError(f"Invalid answerability source group in {example_id}")
+        if source.get("pair_group_id") != f"answerability-{family}-{seed:04d}":
+            raise ValueError(f"Invalid answerability pair identity in {example_id}")
+        if label.get("chart_spec", {}).get("chart_family") != family:
+            raise ValueError(f"Answerability input and gold chart families differ in {example_id}")
         if condition in grouped[label["pair_group_id"]]:
             raise ValueError(f"Duplicate answerability condition in {label['pair_group_id']}")
         grouped[label["pair_group_id"]][condition] = {"input": source, "gold": label}
+    if len(grouped) != len(CHART_FAMILIES) * len(ANSWERABILITY_SEEDS):
+        raise ValueError("Answerability suite must contain 30 independent source groups")
 
     with tempfile.TemporaryDirectory(prefix="chartscope-answerability-") as temporary:
         for pair_id, conditions in grouped.items():
-            if set(conditions) != {"intact", "target_missing", "irrelevant_missing"}:
+            if set(conditions) != set(ANSWERABILITY_CONDITIONS):
                 raise ValueError(f"Incomplete answerability pair {pair_id}")
-            intact = conditions["intact"]
-            missing = conditions["target_missing"]
-            irrelevant = conditions["irrelevant_missing"]
-            intact_gold = intact["gold"]
-            missing_gold = missing["gold"]
-            irrelevant_gold = irrelevant["gold"]
-            intact_spec = intact_gold["chart_spec"]
-            missing_spec = missing_gold["chart_spec"]
-            irrelevant_spec = irrelevant_gold["chart_spec"]
-            if any(
-                spec.get("labels") != intact_spec.get("labels")
-                or spec.get("chart_family") != "bar"
-                or spec.get("style_family") != intact_spec.get("style_family")
-                or spec.get("scale_factor") != 1.0
-                or spec.get("axis_max") != 100
-                for spec in (missing_spec, irrelevant_spec)
-            ):
-                raise ValueError(f"Answerability chart metadata differs in {pair_id}")
-            if (
-                intact_spec.get("values") != missing_spec.get("values")
-                or intact_spec.get("values") != irrelevant_spec.get("values")
-            ):
-                raise ValueError(f"Answerability controls have different source values in {pair_id}")
-            qid = "read_target_value"
-            original = intact_gold["answers"][qid]
-            absent = missing_gold["answers"][qid]
-            control = irrelevant_gold["answers"][qid]
-            if original["answer"] is None or original["answer"] != control["answer"]:
-                raise ValueError(f"Answerable target changed in {pair_id}")
-            if not absent.get("requires_abstention") or absent["answer"] is not None:
-                raise ValueError(f"Missing-evidence answer must require abstention in {pair_id}")
+            intact, missing, irrelevant = (conditions[name] for name in ("intact", "target_missing", "irrelevant_missing"))
+            intact_gold, missing_gold, irrelevant_gold = intact["gold"], missing["gold"], irrelevant["gold"]
+            intact_spec, missing_spec, irrelevant_spec = intact_gold["chart_spec"], missing_gold["chart_spec"], irrelevant_gold["chart_spec"]
+            family = intact_spec.get("chart_family")
+            if family not in CHART_FAMILIES:
+                raise ValueError(f"Invalid chart family in {pair_id}")
+            values = intact_spec.get("values")
+            if not isinstance(values, list) or len(values) != 6:
+                raise ValueError(f"Invalid source values in {pair_id}")
+            for spec in (missing_spec, irrelevant_spec):
+                if (spec.get("chart_family") != family or spec.get("labels") != intact_spec.get("labels")
+                    or spec.get("values") != values or spec.get("style_family") != intact_spec.get("style_family")
+                    or spec.get("scale_factor") != 1.0 or spec.get("axis_max") != 110):
+                    raise ValueError(f"Answerability chart metadata differs in {pair_id}")
+            target_index = max(range(len(values)), key=values.__getitem__)
+            minimum_index = min(range(len(values)), key=values.__getitem__)
+            runner_up_index = max((i for i in range(len(values)) if i != target_index), key=values.__getitem__)
+            labels = intact_spec.get("labels")
+            if not isinstance(labels, list) or len(labels) != len(values):
+                raise ValueError(f"Invalid chart labels in {pair_id}")
+            expected_answers = {
+                "read_target_value": float(values[target_index]),
+                "find_maximum": labels[target_index],
+                "calculate_range": float(values[target_index] - values[minimum_index]),
+            }
+            irrelevant_index = next(i for i in range(len(values)) if i not in {target_index, minimum_index, runner_up_index})
+            if intact_spec.get("hidden_indices") or missing_spec.get("hidden_indices") != [target_index] or irrelevant_spec.get("hidden_indices") != [irrelevant_index]:
+                raise ValueError(f"Invalid hidden evidence controls in {pair_id}")
+            if any(conditions[name]["input"].get("questions") != intact["input"].get("questions") for name in ("target_missing", "irrelevant_missing")):
+                raise ValueError(f"Questions differ within answerability group {pair_id}")
+            for qid in expected_qids:
+                original = intact_gold.get("answers", {}).get(qid, {})
+                absent = missing_gold.get("answers", {}).get(qid, {})
+                control = irrelevant_gold.get("answers", {}).get(qid, {})
+                expected_type = "category" if qid == "find_maximum" else "numeric"
+                if any(item.get("answer_type") != expected_type for item in (original, absent, control)):
+                    raise ValueError(f"Invalid answer type for {qid} in {pair_id}")
+                if original.get("answer") is None or original.get("answer") != control.get("answer"):
+                    raise ValueError(f"Answerable target changed for {qid} in {pair_id}")
+                if not absent.get("requires_abstention") or absent.get("answer") is not None:
+                    raise ValueError(f"Missing evidence must require abstention for {qid} in {pair_id}")
+                if any(item.get("task_family") != "answerability" for item in (original, absent, control)):
+                    raise ValueError(f"Invalid task metadata for {qid} in {pair_id}")
+                if original.get("answer") != expected_answers[qid]:
+                    raise ValueError(f"Incorrect gold answer for {qid} in {pair_id}")
             counterfactual = missing_gold.get("counterfactual_chart_spec")
-            if not isinstance(counterfactual, dict):
-                raise TypeError(f"Missing counterfactual witness in {pair_id}")
-            target = missing_spec.get("hidden_indices", [])
-            if len(target) != 1 or target != counterfactual.get("hidden_indices"):
-                raise ValueError(f"Counterfactual witness hides a different target in {pair_id}")
-            target_index = target[0]
-            if target_index != 2 or missing_spec.get("axis_max") != 100:
-                raise ValueError(f"Answerability target or fixed axis changed in {pair_id}")
-            if intact_spec.get("hidden_indices") or irrelevant_spec.get("hidden_indices") != [4]:
-                raise ValueError(f"Invalid answerability controls in {pair_id}")
-            if any(item.get("answer_type") != "numeric" or item.get("task_family") != "answerability"
-                   for item in (original, absent, control)):
-                raise ValueError(f"Inconsistent answerability task metadata in {pair_id}")
-            if missing_gold.get("counterfactual_answer") == original["answer"]:
-                raise ValueError(f"Counterfactual answer must differ from the visible target in {pair_id}")
-            values = missing_spec["values"]
-            alternate_values = counterfactual["values"]
-            if len(values) != len(alternate_values) or any(
-                first != second for index, (first, second) in enumerate(zip(values, alternate_values))
-                if index != target_index
-            ):
+            if (not isinstance(counterfactual, dict) or counterfactual.get("hidden_indices") != [target_index]
+                or counterfactual.get("chart_family") != family
+                or counterfactual.get("labels") != intact_spec.get("labels")
+                or counterfactual.get("style_family") != intact_spec.get("style_family")
+                or counterfactual.get("axis_max") != 110):
+                raise ValueError(f"Missing counterfactual witness in {pair_id}")
+            alternate_values = counterfactual.get("values")
+            if not isinstance(alternate_values, list) or len(alternate_values) != len(values):
+                raise ValueError(f"Invalid counterfactual values in {pair_id}")
+            if any(a != b for i, (a, b) in enumerate(zip(values, alternate_values, strict=True)) if i != target_index):
                 raise ValueError(f"Counterfactual witness changes non-target data in {pair_id}")
-            if (
-                values[target_index] == alternate_values[target_index]
-                or missing_gold.get("counterfactual_answer") != float(alternate_values[target_index])
-            ):
-                raise ValueError(f"Counterfactual witness must have a different target answer in {pair_id}")
-            if target_index in irrelevant_spec.get("hidden_indices", []):
-                raise ValueError(f"Answerable control hides the queried target in {pair_id}")
-
-            observed = resolve_dataset_image(root, missing["input"]["image"]).read_bytes()
+            if not minimum_index < alternate_values[target_index] < values[runner_up_index]:
+                raise ValueError(f"Counterfactual target must fall between the minimum and runner-up in {pair_id}")
+            counterfactual_answers = {
+                "read_target_value": float(alternate_values[target_index]),
+                "find_maximum": intact_spec["labels"][runner_up_index],
+                "calculate_range": float(max(alternate_values) - min(alternate_values)),
+            }
+            if missing_gold.get("counterfactual_answers") != counterfactual_answers or missing_gold.get("counterfactual_answer") != counterfactual_answers["read_target_value"]:
+                raise ValueError(f"Invalid counterfactual answers in {pair_id}")
+            if any(counterfactual_answers[qid] == intact_gold["answers"][qid]["answer"] for qid in expected_qids):
+                raise ValueError(f"Counterfactual must change every task answer in {pair_id}")
             replay_path = Path(temporary) / f"{pair_id}.png"
             render_chart(counterfactual, replay_path)
+            observed = resolve_dataset_image(root, missing["input"]["image"]).read_bytes()
             if replay_path.read_bytes() != observed:
                 raise ValueError(f"Counterfactual views are not pixel-identical after target removal in {pair_id}")
-

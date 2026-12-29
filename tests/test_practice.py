@@ -51,9 +51,9 @@ def test_accessible_chart_alt_text_describes_visible_values_without_hidden_targe
     hidden = next(case for case in cases if case["condition"] == "target_missing")
     visible = next(case for case in cases if case["condition"] == "intact")
 
-    assert "Hidden categories and bars: C." in hidden["alt"]
-    assert f"C: {hidden['counterfactual_answer']:g}" not in hidden["alt"]
-    assert f"C: {visible['answer']:g}" in visible["alt"]
+    assert f"Hidden positions and marks: {hidden['target_label']}." in hidden["alt"]
+    assert f"{hidden['target_label']}: {hidden['counterfactual_answer']:g}" not in hidden["alt"]
+    assert f"{visible['target_label']}: {visible['answer']:g}" in visible["alt"]
 
 
 def test_practice_loader_accepts_rows_in_any_condition_order(
@@ -97,9 +97,9 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     template = render_practice_html(load_practice_cases(dataset_dir, groups=1))
     assert 'evidence-check' in template
     assert 'id="evidence-options"' in template
-    assert "All category bars are visible, including C." in template
-    assert "Category C is hidden." in template
-    assert "Category C is visible, but a different category is hidden." in template
+    assert "The requested position is visible." in template
+    assert "The requested position is hidden." in template
+    assert "The requested position is visible, but a different position is hidden." in template
     assert "response.evidenceState === item.condition" in template
     assert 'id="evidence-score"' in page
     assert 'id="evidence-note" rows="3" maxlength="500"' in page
@@ -110,7 +110,7 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "evidenceNotes[current] = $('evidence-note').value" in page
     assert "evidenceNotes[current] = reason" in page
     assert "Two different hidden values produce this same visible image." in page
-    assert "The hidden bar is unrelated. Which visible chart evidence still supports" in page
+    assert "The hidden mark is unrelated. Which visible chart evidence still supports" in page
     assert "response.reflection = reflection.value" in page
     assert "This note stays in page memory and does not affect your score." in page
     assert 'aria-label="Practice progress"' in page
@@ -202,7 +202,7 @@ def test_practice_page_escapes_untrusted_json_and_title() -> None:
     assert '<title>&lt;/script&gt;' in page
 
 
-@pytest.mark.parametrize("groups", [0, -1, 21, True])
+@pytest.mark.parametrize("groups", [0, -1, 31, True])
 def test_practice_rejects_invalid_group_count(dataset_dir: Path, groups: int) -> None:
     with pytest.raises(ValueError, match="groups must be between"):
         load_practice_cases(dataset_dir, groups=groups)

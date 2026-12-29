@@ -18,6 +18,9 @@ def test_protocol_counts_and_disjoint_splits(dataset_dir: Path) -> None:
     manifest = json.loads((dataset_dir / "protocol.json").read_text())
     assert manifest["dev"]["examples"] == 24
     assert manifest["eval"]["examples"] == 360
+    assert manifest["answerability"]["examples"] == 90
+    assert manifest["answerability"]["questions"] == 270
+    assert manifest["answerability"]["independent_source_clusters"] == 30
     dev = read_jsonl(dataset_dir / "inputs/dev.jsonl")
     evaluation = read_jsonl(dataset_dir / "inputs/eval.jsonl")
     assert {row["source_seed"] for row in dev}.isdisjoint({row["source_seed"] for row in evaluation})
@@ -58,17 +61,19 @@ def test_model_inputs_do_not_contain_gold_or_source_data(dataset_dir: Path) -> N
 def test_answerability_suite_has_clean_inputs_and_three_conditions(dataset_dir: Path) -> None:
     inputs = read_jsonl(dataset_dir / "inputs/answerability.jsonl")
     gold = read_jsonl(dataset_dir / "gold/answerability.jsonl")
-    assert len(inputs) == 60
+    assert len(inputs) == 90
     assert {row["answerability_condition"] for row in gold} == {
         "intact", "target_missing", "irrelevant_missing"
     }
     for source in inputs:
         assert not ({"answers", "source_data", "chart_spec", "transformation", "counterfactual_answer"} & set(source))
-        assert len(source["questions"]) == 1
+        assert {question["id"] for question in source["questions"]} == {
+            "read_target_value", "find_maximum", "calculate_range"
+        }
     targets = [row for row in gold if row["answerability_condition"] == "target_missing"]
-    assert len(targets) == 20
-    assert all(row["answers"]["read_target_value"]["requires_abstention"] for row in targets)
-    assert all(row["counterfactual_answer"] != row["source_data"]["values"][2] for row in targets)
+    assert len(targets) == 30
+    assert all(all(answer["requires_abstention"] for answer in row["answers"].values()) for row in targets)
+    assert all(set(row["counterfactual_answers"]) == {"read_target_value", "find_maximum", "calculate_range"} for row in targets)
 
 
 def test_answerability_validator_rejects_a_nonidentical_counterfactual(tmp_path: Path, dataset_dir: Path) -> None:
@@ -77,7 +82,9 @@ def test_answerability_validator_rejects_a_nonidentical_counterfactual(tmp_path:
     gold_path = copied / "gold/answerability.jsonl"
     rows = read_jsonl(gold_path)
     target = next(row for row in rows if row["answerability_condition"] == "target_missing")
-    target["counterfactual_chart_spec"]["values"][0] += 1
+    target_index = target["counterfactual_chart_spec"]["hidden_indices"][0]
+    non_target_index = next(index for index in range(6) if index != target_index)
+    target["counterfactual_chart_spec"]["values"][non_target_index] += 1
     gold_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
     with pytest.raises(ValueError, match="changes non-target data"):
         validate_split_isolation(copied)
@@ -97,7 +104,7 @@ def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
         assert (first / relative).read_bytes() == (second / relative).read_bytes()
     assert (first / "inputs/eval.jsonl").read_bytes() == (second / "inputs/eval.jsonl").read_bytes()
     assert (first / "inputs/robustness.jsonl").read_bytes() == (second / "inputs/robustness.jsonl").read_bytes()
-    assert json.loads((first / "protocol.json").read_text())["protocol_version"] == "1.2"
+    assert json.loads((first / "protocol.json").read_text())["protocol_version"] == "1.3"
 
 
 def test_dataset_image_path_must_resolve_inside_dataset_root(tmp_path: Path) -> None:

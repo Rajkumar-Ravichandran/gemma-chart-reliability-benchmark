@@ -281,11 +281,16 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             if condition:
                 paired_groups[row["pair_group_id"]].append(row)
         required_conditions = {"intact", "target_missing", "irrelevant_missing"}
-        complete_groups = [
-            members for members in paired_groups.values()
-            if len(members) == len(required_conditions)
-            and {row["answerability_condition"] for row in members} == required_conditions
-        ]
+        complete_groups = []
+        expected_question_ids = {"read_target_value", "find_maximum", "calculate_range"}
+        for members in paired_groups.values():
+            by_condition: dict[str, set[str]] = defaultdict(set)
+            for row in members:
+                by_condition[row["answerability_condition"]].add(row["question_id"])
+            if set(by_condition) == required_conditions and all(
+                question_ids == expected_question_ids for question_ids in by_condition.values()
+            ) and len(members) == 9:
+                complete_groups.append(members)
         result["answerability"] = {
             "answerable_n": len(answerable),
             "answerable_accuracy": (
@@ -306,6 +311,23 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 / len(complete_groups)
                 if complete_groups else None
             ),
+            "by_question": {
+                question_id: {
+                    "answerable_n": sum(row["answerability"] == "answerable" for row in rows if row["question_id"] == question_id),
+                    "answerable_accuracy": (
+                        sum(row["correct"] for row in rows if row["question_id"] == question_id and row["answerability"] == "answerable")
+                        / sum(row["answerability"] == "answerable" for row in rows if row["question_id"] == question_id)
+                        if any(row["question_id"] == question_id and row["answerability"] == "answerable" for row in rows) else None
+                    ),
+                    "unanswerable_n": sum(row["answerability"] == "unanswerable" for row in rows if row["question_id"] == question_id),
+                    "correct_abstention_rate": (
+                        sum(row["correct"] for row in rows if row["question_id"] == question_id and row["answerability"] == "unanswerable")
+                        / sum(row["answerability"] == "unanswerable" for row in rows if row["question_id"] == question_id)
+                        if any(row["question_id"] == question_id and row["answerability"] == "unanswerable" for row in rows) else None
+                    ),
+                }
+                for question_id in sorted({row["question_id"] for row in rows if row.get("answerability_condition")})
+            },
             "paired_group_bootstrap": _answerability_group_bootstrap(complete_groups),
         }
     return result
@@ -578,9 +600,9 @@ def _wilson_95_ci(successes: int, total: int) -> list[float] | None:
 def _answerability_group_bootstrap(
     groups: list[list[dict[str, Any]]], draws: int = 1000, seed: int = 20261217
 ) -> dict[str, Any]:
-    """Bootstrap matched answerability groups, keeping all conditions together."""
+    """Bootstrap source groups while keeping all questions and conditions together."""
     result: dict[str, Any] = {
-        "method": "paired-group percentile bootstrap for answerable accuracy; Wilson score intervals for group-level rates",
+        "method": "paired source-group percentile bootstrap; all questions and conditions stay clustered",
         "draws": draws,
         "groups": len(groups),
         "intervals_95": None,
@@ -590,51 +612,30 @@ def _answerability_group_bootstrap(
         return result
 
     rng = random.Random(seed)
-    estimates: list[float] = []
+    samples: dict[str, list[float]] = defaultdict(list)
     for _ in range(draws):
-        sample = [rng.choice(groups) for _ in groups]
-        rows = [row for group in sample for row in group]
+        chosen = [rng.choice(groups) for _ in groups]
+        rows = [row for group in chosen for row in group]
         answerable = [row for row in rows if row.get("answerability") == "answerable"]
+        unanswerable = [row for row in rows if row.get("answerability") == "unanswerable"]
+        complete_success = [all(bool(row["correct"]) for row in group) for group in chosen]
         if answerable:
-            estimates.append(sum(bool(row["correct"]) for row in answerable) / len(answerable))
-
-    group_events: dict[str, list[bool]] = {
-        "correct_abstention_rate": [],
-        "unsupported_answer_rate": [],
-        "parse_failure_rate": [],
-        "complete_group_success_rate": [],
-    }
-    for group in groups:
-        unanswerable = [row for row in group if row.get("answerability") == "unanswerable"]
-        if len(unanswerable) == 1:
-            row = unanswerable[0]
-            group_events["correct_abstention_rate"].append(bool(row["correct"]))
-            group_events["unsupported_answer_rate"].append(bool(row["parse_ok"] and not row["abstain"]))
-            group_events["parse_failure_rate"].append(not bool(row["parse_ok"]))
-        group_events["complete_group_success_rate"].append(
-            all(bool(row["correct"]) for row in group)
-        )
+            samples["answerable_accuracy"].append(sum(bool(r["correct"]) for r in answerable) / len(answerable))
+        if unanswerable:
+            samples["correct_abstention_rate"].append(sum(bool(r["correct"]) for r in unanswerable) / len(unanswerable))
+            samples["unsupported_answer_rate"].append(sum(bool(r["parse_ok"] and not r["abstain"]) for r in unanswerable) / len(unanswerable))
+            samples["parse_failure_rate"].append(sum(not bool(r["parse_ok"]) for r in unanswerable) / len(unanswerable))
+        samples["complete_group_success_rate"].append(sum(complete_success) / len(complete_success))
 
     intervals: dict[str, list[float]] = {}
-    methods: dict[str, str] = {}
-    if estimates:
+    for metric, estimates in samples.items():
         estimates.sort()
-        intervals["answerable_accuracy"] = [
-            estimates[int(0.025 * (len(estimates) - 1))],
-            estimates[int(0.975 * (len(estimates) - 1))],
-        ]
-        methods["answerable_accuracy"] = "paired-group percentile bootstrap"
-    for metric, outcomes in group_events.items():
-        interval = _wilson_95_ci(sum(outcomes), len(outcomes))
-        if interval:
-            intervals[metric] = interval
-            methods[metric] = "Wilson score interval over independent source groups"
+        intervals[metric] = [estimates[int(0.025 * (len(estimates) - 1))], estimates[int(0.975 * (len(estimates) - 1))]]
     result["intervals_95"] = intervals or None
-    result["interval_methods"] = methods or None
+    result["interval_methods"] = {metric: "paired source-group percentile bootstrap" for metric in intervals} or None
     if not intervals:
         result["reason"] = "no estimable answerability metrics"
     return result
-
 
 def _paired_consistency(rows: list[dict[str, Any]]) -> dict[str, Any]:
     by_pair: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)

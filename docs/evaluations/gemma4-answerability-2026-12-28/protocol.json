@@ -1,0 +1,118 @@
+{
+  "answerability": {
+    "chart_families": [
+      "bar",
+      "line",
+      "scatter"
+    ],
+    "conditions": [
+      "intact",
+      "target_missing",
+      "irrelevant_missing"
+    ],
+    "examples": 90,
+    "independent_source_clusters": 30,
+    "paired_images_certify_ambiguity": true,
+    "questions": 270,
+    "questions_per_chart": [
+      "read_target_value",
+      "find_maximum",
+      "calculate_range"
+    ],
+    "source_seeds": [
+      200,
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208,
+      209
+    ]
+  },
+  "chart_families": [
+    "bar",
+    "line",
+    "scatter"
+  ],
+  "dev": {
+    "examples": 24,
+    "source_seeds": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "style_presets": [
+      "dev_clean",
+      "dev_dark"
+    ]
+  },
+  "eval": {
+    "examples": 360,
+    "source_seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119
+    ],
+    "style_presets": [
+      "eval_reference",
+      "eval_mono",
+      "eval_pastel",
+      "eval_rotated",
+      "eval_compact",
+      "eval_scaled"
+    ]
+  },
+  "generation_is_seeded": true,
+  "numeric_tolerance": {
+    "absolute": 0.05,
+    "relative": 0.01
+  },
+  "pillow_version": "13.0.0",
+  "protocol_version": "1.3",
+  "question_count_per_chart": 4,
+  "renderer": "Pillow",
+  "robustness": {
+    "conditions": [
+      "native",
+      "downsample_50pct",
+      "jpeg_quality_40",
+      "blur_radius_1"
+    ],
+    "examples": 120,
+    "independent_source_clusters": 30,
+    "paired_answer_preserving_degradation": true,
+    "source_seeds": [
+      300,
+      301,
+      302,
+      303,
+      304,
+      305,
+      306,
+      307,
+      308,
+      309
+    ]
+  }
+}
