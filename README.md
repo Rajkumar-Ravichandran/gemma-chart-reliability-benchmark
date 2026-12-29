@@ -31,6 +31,18 @@ If you use pip, install the development extra with `python -m pip install -e '.[
 
 Open `./artifacts/offline-demo/report-fixture/report.md`. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
 
+### Compare two runs
+
+Use `chartscope compare` to compare two complete runs on the same model inputs. It checks the protocol, split, control, input hash, and evaluated chart-question IDs. It reports the paired accuracy change (run B minus run A) and a source-cluster bootstrap interval. For generated charts, it resamples source seeds within chart family. For PDF charts, it resamples source documents. Slice intervals are exploratory and do not adjust for multiple comparisons.
+
+```bash
+chartscope compare --data ./artifacts/data \
+  --run-a ./artifacts/run-before --run-b ./artifacts/run-after \
+  --out ./artifacts/comparison
+```
+
+The command writes `comparison.json` and `report.md`. New runs record a SHA-256 hash of the protocol, model-input manifest, and referenced images. The hash excludes gold labels. Older runs without this hash remain scoreable, but they cannot be compared by this command until you rerun them.
+
 ## Run Gemma 4 locally
 
 The primary configuration is the 4-bit Apple Silicon conversion [`mlx-community/gemma-4-e4b-it-4bit`](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), pinned to revision `475b9088d29754a3379866cf5aeb6b41acd313c2`. The checkpoint is about 5.15 GB. Its source model is Google Gemma 4 E4B instruction-tuned; review the [model card](https://huggingface.co/google/gemma-4-E4B-it) and license terms before use. MLX-VLM 0.8.4 is the only supported model runtime in version 0.1. The full evaluation in `RESULTS.md` used MLX-VLM 0.7.10; a follow-up smoke run uses the current pin and does not replace those benchmark results.

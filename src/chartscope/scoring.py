@@ -14,6 +14,7 @@ from .dataset import (
     NUMERIC_TOLERANCE_ABS,
     NUMERIC_TOLERANCE_REL,
     QUALITY_CONDITIONS,
+    dataset_input_sha256,
     read_jsonl,
     validate_split_isolation,
 )
@@ -766,6 +767,12 @@ def score_run(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
     validate_split_isolation(root)
     metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
     split = metadata["split"]
+    recorded_input_digest = metadata.get("dataset_input_sha256")
+    if recorded_input_digest is not None and (
+        not isinstance(recorded_input_digest, str)
+        or recorded_input_digest != dataset_input_sha256(root, split)
+    ):
+        raise ValueError("run dataset input hash does not match current protocol, inputs, and images")
     all_inputs = read_jsonl(root / "inputs" / f"{split}.jsonl")
     all_gold = read_jsonl(root / "gold" / f"{split}.jsonl")
     predictions = read_jsonl(run / "predictions.jsonl")
