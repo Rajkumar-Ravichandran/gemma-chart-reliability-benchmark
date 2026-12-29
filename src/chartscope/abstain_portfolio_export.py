@@ -6,11 +6,10 @@ from typing import Any
 
 
 def row_should_abstain(row: dict[str, Any]) -> bool:
-    if row.get("answerability") == "unanswerable":
-        return True
-    if row.get("expected_answer") == "INSUFFICIENT":
-        return True
-    return False
+    return (
+        row.get("answerability") == "unanswerable"
+        or row.get("expected_answer") == "INSUFFICIENT"
+    )
 
 
 def row_is_false_success(row: dict[str, Any]) -> bool:
