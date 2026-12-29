@@ -122,6 +122,8 @@ chartscope multichart score --data ./artifacts/multichart-data --run ./artifacts
 
 The report includes overall and per-question accuracy, parse rate, and a source-seed cluster bootstrap interval. It also breaks accuracy and parse rate down by chart-family pair, with per-question accuracy within each pair. This makes weak comparisons visible when an aggregate score hides them. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
 
+The scorer requires predictions for every example in the selected split. It rejects partial runs, even when run metadata declares the same partial set, so a subset cannot be reported as a full-split result.
+
 ## What is generated
 
 The dataset has bar, line, and numeric-x scatter charts. Each chart receives four questions: numeric value lookup and maximum-position reading, plus trend direction and maximum-minus-minimum calculation. The calculation question does not identify the maximum/minimum positions. Scatter values have a generated positive or negative numeric association with noise, including non-monotonic points. Data is generated without ties; evaluation includes held-out visual style presets from the same renderer, answer-preserving appearance changes, and a clearly labeled ×2 axis-scale transformation. The evaluation split contains 360 charts and 1,440 questions across 20 independent source seeds per chart family.

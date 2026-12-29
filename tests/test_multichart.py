@@ -189,3 +189,20 @@ def test_multichart_score_rejects_dataset_changed_after_run(
     )
     with pytest.raises(ValueError, match="dataset hash"):
         score_multichart(multichart_data, run_dir)
+
+
+def test_multichart_score_rejects_a_partial_run_even_when_metadata_matches(
+    multichart_data: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_multichart(multichart_data, run_dir, backend_name="fixture")
+    metadata_path = run_dir / "run.json"
+    metadata = json.loads(metadata_path.read_text())
+    metadata["evaluated_example_ids"].pop()
+    metadata_path.write_text(json.dumps(metadata))
+    predictions_path = run_dir / "predictions.jsonl"
+    predictions = predictions_path.read_text().splitlines()
+    predictions_path.write_text("\n".join(predictions[:-1]) + "\n")
+
+    with pytest.raises(ValueError, match="cover every example"):
+        score_multichart(multichart_data, run_dir)
