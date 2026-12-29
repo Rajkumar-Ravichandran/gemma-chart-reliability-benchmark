@@ -11,10 +11,16 @@ from typing import Any
 
 # Allow running from repo root without install when PYTHONPATH includes src/
 try:
-    from chartscope.abstain_portfolio_export import row_is_false_success, row_should_abstain
+    from chartscope.abstain_portfolio_export import (
+        row_is_false_success,
+        row_should_abstain,
+    )
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from chartscope.abstain_portfolio_export import row_is_false_success, row_should_abstain
+    from chartscope.abstain_portfolio_export import (
+        row_is_false_success,
+        row_should_abstain,
+    )
 
 
 def _load_rows(path: Path) -> dict[str, Any]:
