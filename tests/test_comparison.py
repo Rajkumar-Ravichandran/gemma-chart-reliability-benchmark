@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from chartscope.comparison import compare_runs, write_comparison
-from chartscope.dataset import dataset_input_sha256
+from chartscope.dataset import dataset_input_sha256, read_jsonl
 from chartscope.inference import run_inference
 
 
@@ -21,7 +21,9 @@ def test_input_hash_tracks_model_inputs_but_not_gold(
     gold.write_text(gold.read_text() + "\n")
     assert dataset_input_sha256(copied, "dev") == initial
     inputs = copied / "inputs/dev.jsonl"
-    inputs.write_text(inputs.read_text().replace('"text":', '"text":', 1) + "\n")
+    rows = read_jsonl(inputs)
+    rows[0]["questions"][0]["text"] += " (revised wording)"
+    inputs.write_text("".join(json.dumps(row) + "\n" for row in rows))
     assert dataset_input_sha256(copied, "dev") != initial
 
 
