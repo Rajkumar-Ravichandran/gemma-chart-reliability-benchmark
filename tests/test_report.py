@@ -321,6 +321,8 @@ def test_answerability_report_labels_abstentions_and_limits(dataset_dir: Path, t
     assert "Intervals use a percentile bootstrap" in report
     assert "three chart families and three question types" in report
     assert "INSUFFICIENT" in report
+    assert "## Scatter direction sensitivity (secondary)" not in report
+    assert "## Paired transformations" not in report
 
 
 def test_chart_alt_text_falls_back_for_invalid_chart_values() -> None:
