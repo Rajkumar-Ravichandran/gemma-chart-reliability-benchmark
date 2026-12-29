@@ -115,6 +115,12 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "This note stays in page memory and does not affect your score." in page
     assert 'aria-label="Practice progress"' in page
     assert 'id="step" aria-live="polite" aria-atomic="true"' in page
+    assert 'id="expand-chart" class="chart-zoom" type="button" aria-haspopup="dialog"' in page
+    assert '<dialog id="chart-dialog" class="chart-dialog" aria-labelledby="chart-dialog-title">' in page
+    assert 'id="expanded-chart" class="expanded-chart" alt=""' in page
+    assert 'id="chart-scroll-hint" class="chart-scroll-hint">Swipe or scroll horizontally' in page
+    assert "$('chart-dialog').showModal()" in page
+    assert "$('chart-dialog').close()" in page
     assert "$('review').disabled = completed === 0;" in page
     assert "Confidence Brier score" in page
     assert "https://" not in page

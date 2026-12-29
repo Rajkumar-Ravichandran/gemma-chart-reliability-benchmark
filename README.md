@@ -136,7 +136,16 @@ Build a self-contained answerability practice page after generating the dataset:
 chartscope practice-answerability --data ./artifacts/data --out ./artifacts/answerability-practice.html
 ```
 
-Open the HTML file in a browser. It has no external assets or network calls. First identify whether the requested position is visible, hidden, or visible while another position is hidden. Then answer the chart, or select “Not enough visible evidence.” Before feedback appears, write a short reason based on visible evidence and rate confidence. Feedback scores the evidence-state choice separately from the answer decision, then asks one follow-up question. Free-text notes stay in page memory and do not affect the score. The page reports false answers on hidden targets, unnecessary abstentions on answerable charts, evidence-state accuracy, complete matched groups, and a Brier score for the submitted decisions. The answer key is embedded in the local HTML and is revealed after each submission, so this page is a practice tool and not a blind evaluation.
+Open the HTML file in a browser. It has no external assets or network calls. Use “View larger chart”
+to inspect chart labels in a scrollable dialog, including on narrow screens. First identify whether
+the requested position is visible, hidden, or visible while another position is hidden. Then answer
+the chart, or select “Not enough visible evidence.” Before feedback appears, write a short reason
+based on visible evidence and rate confidence. Feedback scores the evidence-state choice separately
+from the answer decision, then asks one follow-up question. Free-text notes stay in page memory and
+do not affect the score. The page reports false answers on hidden targets, unnecessary abstentions
+on answerable charts, evidence-state accuracy, complete matched groups, and a Brier score for the
+submitted decisions. The answer key is embedded in the local HTML and is revealed after each
+submission, so this page is a practice tool and not a blind evaluation.
 
 ```text
 data/
