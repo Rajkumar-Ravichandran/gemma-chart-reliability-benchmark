@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from .comparison import compare_runs, write_comparison
 from .dataset import generate_dataset
 from .inference import run_inference, run_oracle
 from .mineru_candidates import write_mineru_template
@@ -54,6 +55,14 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--data", type=Path, required=True)
     score.add_argument("--run", type=Path, required=True)
     score.add_argument("--out", type=Path, required=True)
+
+    compare = subparsers.add_parser("compare", help="compare two matched runs with source-cluster bootstrap")
+    compare.add_argument("--data", type=Path, required=True)
+    compare.add_argument("--run-a", type=Path, required=True)
+    compare.add_argument("--run-b", type=Path, required=True)
+    compare.add_argument("--draws", type=int, default=2000)
+    compare.add_argument("--seed", type=int, default=20261229)
+    compare.add_argument("--out", type=Path, required=True)
 
     practice = subparsers.add_parser(
         "practice-answerability",
@@ -136,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "score":
             report = write_report(score_run(args.data, args.run), args.out)
             print(report)
+        elif args.command == "compare":
+            result = compare_runs(args.data, args.run_a, args.run_b, draws=args.draws, seed=args.seed)
+            print(write_comparison(result, args.out))
         elif args.command == "practice-answerability":
             page = write_practice_page(args.data, args.out, args.groups)
             print(f"Offline answerability exercise: {page}")

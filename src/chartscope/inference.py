@@ -14,7 +14,12 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import __version__
-from .dataset import PROTOCOL_VERSION, read_jsonl, resolve_dataset_image
+from .dataset import (
+    PROTOCOL_VERSION,
+    dataset_input_sha256,
+    read_jsonl,
+    resolve_dataset_image,
+)
 from .fileio import write_text_atomically
 
 MODEL_ID = "mlx-community/gemma-4-e4b-it-4bit"
@@ -261,6 +266,7 @@ def run_inference(
     # Image resolution returns canonical absolute paths, so keep the dataset root
     # canonical too. This also makes relative paths from the documented CLI work.
     root = Path(dataset_dir).resolve(strict=True)
+    input_digest = dataset_input_sha256(root, split)
     out = _prepare_run_output(output_dir)
     all_rows = read_jsonl(root / "inputs" / f"{split}.jsonl")
     if per_cell is not None and per_cell < 1:
@@ -315,6 +321,7 @@ def run_inference(
         "backend": backend.name,
         "control": control,
         "split": split,
+        "dataset_input_sha256": input_digest,
         "model_id": MODEL_ID if backend_name == "mlx" else getattr(backend, "model_id", None),
         "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
         "inference_endpoint": MAGNITUDE_API_URL if backend_name == "magnitude" else None,
@@ -352,7 +359,8 @@ def run_inference(
 
 def run_oracle(dataset_dir: str | Path, output_dir: str | Path, split: str = "eval") -> dict[str, Any]:
     """Write a source-data upper bound, explicitly outside image-only inference."""
-    root = Path(dataset_dir)
+    root = Path(dataset_dir).resolve(strict=True)
+    input_digest = dataset_input_sha256(root, split)
     out = _prepare_run_output(output_dir)
     labels = read_jsonl(root / "gold" / f"{split}.jsonl")
     inputs = read_jsonl(root / "inputs" / f"{split}.jsonl")
@@ -378,6 +386,7 @@ def run_oracle(dataset_dir: str | Path, output_dir: str | Path, split: str = "ev
         "backend": "source-data-oracle-upper-bound",
         "control": "upper_bound_with_source_data_access",
         "split": split,
+        "dataset_input_sha256": input_digest,
         "model_id": None,
         "model_revision": None,
         "example_count": len(labels),

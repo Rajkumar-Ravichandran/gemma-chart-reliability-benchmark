@@ -411,6 +411,34 @@ def resolve_dataset_image(root: str | Path, image: str | Path) -> Path:
     return candidate.resolve(strict=True)
 
 
+def dataset_input_sha256(dataset_dir: str | Path, split: str) -> str:
+    """Hash the protocol, model-input manifest, and exact images for one split.
+
+    Gold labels are deliberately excluded. This digest identifies the material the model
+    received without reading or hashing answer labels during inference.
+    """
+    if not isinstance(split, str) or split not in {"dev", "eval", "answerability", "robustness"}:
+        raise ValueError("split must be dev, eval, answerability, or robustness")
+    root = Path(dataset_dir).resolve(strict=True)
+    digest = hashlib.sha256()
+
+    def update_file(relative: str, path: Path) -> None:
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update(path.stat().st_size.to_bytes(8, "big"))
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+
+    for relative in ("protocol.json", f"inputs/{split}.jsonl"):
+        update_file(relative, root / relative)
+    for row in read_jsonl(root / "inputs" / f"{split}.jsonl"):
+        relative = row.get("image")
+        if not isinstance(relative, str):
+            raise ValueError("dataset input image paths must be strings")
+        update_file(f"image:{relative}", resolve_dataset_image(root, relative))
+    return digest.hexdigest()
+
+
 def validate_split_isolation(root: str | Path) -> None:
     """Fail closed if dataset source groups cross or leak between splits."""
     base = Path(root)
