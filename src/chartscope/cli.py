@@ -60,7 +60,7 @@ def _parser() -> argparse.ArgumentParser:
         help="build an offline interactive exercise for the answerability dataset",
     )
     practice.add_argument("--data", type=Path, required=True)
-    practice.add_argument("--groups", type=int, default=MAX_GROUPS, help="matched groups, from 1 to 20")
+    practice.add_argument("--groups", type=int, default=MAX_GROUPS, help=f"matched groups, from 1 to {MAX_GROUPS}")
     practice.add_argument("--out", type=Path, required=True)
 
     demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")

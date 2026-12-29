@@ -233,9 +233,9 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             "",
             "## Answerability and abstention",
             "",
-            "This suite tests one bar-value lookup with intact, target-missing, and irrelevant-missing controls. A matched counterfactual chart has a different hidden target answer but the same rendered pixels. The hidden answer is stored in the gold file and is not shown to the model.",
+            "This suite tests value lookup, maximum location, and range questions on bar, line, and scatter charts. Each source group has intact, target-missing, and irrelevant-missing controls. For each missing-target chart, a counterfactual changes the hidden maximum while preserving the visible pixels. All three gold answers change. Counterfactual data stays outside model inputs.",
             "",
-            "Answerable accuracy uses a percentile bootstrap that resamples complete source groups. Wilson score intervals cover the binary group-level rates and avoid a zero-width interval when all groups share the same outcome. They describe sampling uncertainty for this synthetic benchmark and do not extend to other charts or models.",
+            "Intervals use a percentile bootstrap that resamples complete source groups. All questions and conditions from one chart stay together. These intervals describe sampling uncertainty for this synthetic benchmark. They do not extend to other charts or models.",
             "",
             "| Measure | Estimate | 95% interval | n |",
             "|---|---:|---:|---:|",
@@ -243,7 +243,16 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             f"| Correct abstention rate | {_fmt(answerability['correct_abstention_rate'])} | {_fmt_paired_ci(answerability, 'correct_abstention_rate')} | {answerability['unanswerable_n']} |",
             f"| Unsupported answer rate | {_fmt(answerability['unsupported_answer_rate'])} | {_fmt_paired_ci(answerability, 'unsupported_answer_rate')} | {answerability['unanswerable_n']} |",
             f"| Parse failure rate on unanswerable items | {_fmt(answerability['parse_failure_rate'])} | {_fmt_paired_ci(answerability, 'parse_failure_rate')} | {answerability['unanswerable_n']} |",
-            f"| Complete three-case group success | {_fmt(answerability['complete_group_success_rate'])} | {_fmt_paired_ci(answerability, 'complete_group_success_rate')} | {answerability['complete_group_success_n']}/{answerability['complete_group_n']} |",
+            f"| Complete nine-answer group success | {_fmt(answerability['complete_group_success_rate'])} | {_fmt_paired_ci(answerability, 'complete_group_success_rate')} | {answerability['complete_group_success_n']}/{answerability['complete_group_n']} |",
+            "",
+            "| Question | Answerable accuracy | Correct abstention rate | n answerable / unanswerable |",
+            "|---|---:|---:|---:|",
+        ])
+        for question_id, values in answerability.get("by_question", {}).items():
+            lines.append(
+                f"| {question_id} | {_fmt(values['answerable_accuracy'])} | {_fmt(values['correct_abstention_rate'])} | {values['answerable_n']} / {values['unanswerable_n']} |"
+            )
+        lines.extend([
         ])
     calibration_bins = overall["confidence_calibration"]["bins"]
     lines.extend(["", "## Confidence calibration bins", ""])
@@ -338,7 +347,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, image transformations, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The image-quality stress conditions use synthetic raster degradation and do not represent every screenshot pipeline. The answerability suite only tests a single bar lookup under target removal and one irrelevant-removal control. It does not cover all chart types, question types, or ambiguous evidence. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included style presets and stress conditions; inspect independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, image transformations, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The image-quality stress conditions use synthetic raster degradation and do not represent every screenshot pipeline. The answerability suite covers three chart families and three question types, but it does not cover every chart form, question type, or ambiguous evidence pattern. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included source groups, style presets, and stress conditions; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])

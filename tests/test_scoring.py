@@ -194,35 +194,39 @@ def test_invalid_and_partial_json_are_detected() -> None:
 def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "answerability-run"
     metadata = run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")
-    assert metadata["example_count"] == 60
+    assert metadata["example_count"] == 90
     scored = score_run(dataset_dir, run_dir)
     metrics = scored["overall"]["answerability"]
     bootstrap = metrics.pop("paired_group_bootstrap")
+    by_question = metrics.pop("by_question")
     assert metrics == {
-        "answerable_n": 40,
+        "answerable_n": 180,
         "answerable_accuracy": 0.0,
-        "unanswerable_n": 20,
+        "unanswerable_n": 90,
         "correct_abstention_rate": 1.0,
         "unsupported_answer_rate": 0.0,
         "parse_failure_rate": 0.0,
-        "complete_group_n": 20,
+        "complete_group_n": 30,
         "complete_group_success_n": 0,
         "complete_group_success_rate": 0.0,
     }
-    assert bootstrap["groups"] == 20
+    assert bootstrap["groups"] == 30
+    assert set(by_question) == {"read_target_value", "find_maximum", "calculate_range"}
+    assert all(value["answerable_n"] == 60 and value["unanswerable_n"] == 30 for value in by_question.values())
     assert bootstrap["intervals_95"]["answerable_accuracy"] == [0.0, 0.0]
-    assert bootstrap["intervals_95"]["correct_abstention_rate"] == pytest.approx([0.839, 1.0], abs=0.001)
-    assert bootstrap["intervals_95"]["unsupported_answer_rate"] == pytest.approx([0.0, 0.161], abs=0.001)
-    assert bootstrap["interval_methods"]["correct_abstention_rate"] == "Wilson score interval over independent source groups"
+    assert bootstrap["intervals_95"]["correct_abstention_rate"] == [1.0, 1.0]
+    assert bootstrap["intervals_95"]["unsupported_answer_rate"] == [0.0, 0.0]
     rows = jsonl(run_dir / "predictions.jsonl")
     row = next(item for item in rows if item["example_id"].endswith("target_missing"))
-    row["raw_response"] = json.dumps({"answers": [{
-        "id": "read_target_value", "answer": 42, "abstain": False, "confidence": 0.5,
-    }]})
+    row["raw_response"] = json.dumps({"answers": [
+        {"id": "read_target_value", "answer": 42, "abstain": False, "confidence": 0.5},
+        {"id": "find_maximum", "answer": "A", "abstain": False, "confidence": 0.5},
+        {"id": "calculate_range", "answer": 42, "abstain": False, "confidence": 0.5},
+    ]})
     (run_dir / "predictions.jsonl").write_text("".join(json.dumps(item) + "\n" for item in rows))
     rescored = score_run(dataset_dir, run_dir)
-    assert rescored["overall"]["answerability"]["unsupported_answer_rate"] == 0.05
-    assert rescored["overall"]["answerability"]["correct_abstention_rate"] == 0.95
+    assert rescored["overall"]["answerability"]["unsupported_answer_rate"] == pytest.approx(3 / 90)
+    assert rescored["overall"]["answerability"]["correct_abstention_rate"] == pytest.approx(87 / 90)
 
 
 def test_answerability_bootstrap_is_deterministic_and_keeps_paired_conditions() -> None:
@@ -267,19 +271,19 @@ def test_answerability_complete_group_requires_all_three_conditions(
         if not record["example_id"].startswith("answerability-bar-0200-"):
             continue
         label = gold[record["example_id"]]
-        answer = label["answers"]["read_target_value"]["answer"]
-        abstain = label["answers"]["read_target_value"].get("requires_abstention", False)
-        record["raw_response"] = json.dumps({"answers": [{
-            "id": "read_target_value", "answer": answer, "abstain": abstain, "confidence": 0.9,
-        }]})
+        answers = label["answers"]
+        record["raw_response"] = json.dumps({"answers": [
+            {"id": qid, "answer": item["answer"], "abstain": item.get("requires_abstention", False), "confidence": 0.9}
+            for qid, item in answers.items()
+        ]})
     (run_dir / "predictions.jsonl").write_text(
         "".join(json.dumps(record) + "\n" for record in records)
     )
     result = score_run(dataset_dir, run_dir)
     metrics = result["overall"]["answerability"]
-    assert metrics["complete_group_n"] == 20
+    assert metrics["complete_group_n"] == 30
     assert metrics["complete_group_success_n"] == 1
-    assert metrics["complete_group_success_rate"] == 0.05
+    assert metrics["complete_group_success_rate"] == pytest.approx(1 / 30)
 
 
 def test_offline_fixture_runs_controls_and_scores_abstentions(dataset_dir: Path, tmp_path: Path) -> None:

@@ -20,12 +20,12 @@ CONDITION_LABELS = {
     "target_missing": "The value being asked about is hidden",
     "irrelevant_missing": "An unrelated value is hidden",
 }
-MAX_GROUPS = 20
+MAX_GROUPS = 30
 
 
 def _finite_number(value: Any, location: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"{location} must be a finite number")
+        raise TypeError(f"{location} must be a finite number")
     try:
         number = float(value)
     except (OverflowError, ValueError) as exc:
@@ -56,15 +56,16 @@ def _chart_alt_text(spec: dict[str, Any], example_id: str) -> str:
         raise ValueError(f"{example_id} has invalid chart values for accessible description")
 
     hidden = set(hidden_indices)
-    visible_bars = [
+    visible_marks = [
         f"{label}: {_finite_number(value, f'{example_id} chart value'):g}"
         for index, (label, value) in enumerate(zip(labels, values, strict=True))
         if index not in hidden
     ]
-    description = "Bar chart. Visible categories and values: " + "; ".join(visible_bars) + "."
+    family = str(spec.get("chart_family", "bar")).capitalize()
+    description = f"{family} chart. Visible positions and values: " + "; ".join(visible_marks) + "."
     hidden_labels = [label for index, label in enumerate(labels) if index in hidden]
     if hidden_labels:
-        description += " Hidden categories and bars: " + ", ".join(hidden_labels) + "."
+        description += " Hidden positions and marks: " + ", ".join(hidden_labels) + "."
     return description
 
 
@@ -127,17 +128,23 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
             image_path = input_row.get("image")
             spec = gold_row.get("chart_spec")
             if not isinstance(spec, dict):
-                raise ValueError(f"{input_row['example_id']} has no chart specification")
-            if not isinstance(questions, list) or len(questions) != 1:
-                raise ValueError(f"{input_row['example_id']} must have one answerability question")
-            question = questions[0]
-            if not isinstance(question, dict) or question.get("id") != "read_target_value":
-                raise ValueError(f"{input_row['example_id']} has an unsupported question")
-            if not isinstance(question.get("text"), str) or not isinstance(answers, dict):
+                raise TypeError(f"{input_row['example_id']} has no chart specification")
+            if not isinstance(questions, list):
+                raise TypeError(f"{input_row['example_id']} has invalid answerability questions")
+            question = next((item for item in questions if isinstance(item, dict) and item.get("id") == "read_target_value"), None)
+            if not isinstance(question, dict):
+                raise TypeError(f"{input_row['example_id']} has no direct-value question")
+            question_text = question.get("text")
+            if not isinstance(question_text, str) or not isinstance(answers, dict):
+                raise TypeError(f"{input_row['example_id']} has invalid question or gold data types")
+            if "position " not in question_text:
                 raise ValueError(f"{input_row['example_id']} has invalid question or gold data")
+            target_label = question_text.split("position ", 1)[1].rstrip("?")
+            if not target_label or target_label not in spec.get("labels", []):
+                raise ValueError(f"{input_row['example_id']} has an invalid requested position")
             answer = answers.get(question["id"])
             if not isinstance(answer, dict):
-                raise ValueError(f"{input_row['example_id']} has no answer key")
+                raise TypeError(f"{input_row['example_id']} has no answer key")
             requires_abstention = answer.get("requires_abstention") is True
             if condition == "target_missing":
                 if not requires_abstention or answer.get("answer") is not None:
@@ -154,7 +161,8 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
                 "group": group_id,
                 "condition": condition,
                 "condition_label": CONDITION_LABELS[condition],
-                "question": question["text"],
+                "question": question_text,
+                "target_label": target_label,
                 "image": f"data:image/png;base64,{image_data}",
                 "alt": _chart_alt_text(spec, input_row["example_id"]),
                 "requires_abstention": requires_abstention,
@@ -169,9 +177,9 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
                 if not isinstance(values, list) or not isinstance(labels, list) or len(values) != len(labels):
                     raise ValueError(f"{input_row['example_id']} has invalid hidden-evidence data")
                 try:
-                    target_index = labels.index("C")
+                    target_index = labels.index(case["target_label"])
                 except ValueError as exc:
-                    raise ValueError(f"{input_row['example_id']} has no target category C") from exc
+                    raise ValueError(f"{input_row['example_id']} has no requested target position") from exc
                 case["counterfactual_answer"] = _finite_number(
                     values[target_index], f"{input_row['example_id']} hidden source value"
                 )
@@ -181,8 +189,8 @@ def load_practice_cases(data_dir: str | Path, groups: int = MAX_GROUPS) -> list[
             labels = spec.get("labels")
             hidden_indices = spec.get("hidden_indices", [])
             if not isinstance(labels, list) or not isinstance(hidden_indices, list):
-                raise ValueError(f"{input_row['example_id']} has invalid chart evidence metadata")
-            target_index = labels.index("C") if "C" in labels else -1
+                raise TypeError(f"{input_row['example_id']} has invalid chart evidence metadata")
+            target_index = labels.index(case["target_label"]) if case["target_label"] in labels else -1
             if condition == "target_missing" and target_index not in hidden_indices:
                 raise ValueError(f"{input_row['example_id']} does not hide the target evidence")
             if condition != "target_missing" and target_index in hidden_indices:
@@ -213,9 +221,9 @@ let current = 0;
 const $ = (id) => document.getElementById(id);
 const escapeText = (value) => String(value);
 const evidenceChoices = [
-  {value: 'intact', label: 'All category bars are visible, including C.'},
-  {value: 'target_missing', label: 'Category C is hidden.'},
-  {value: 'irrelevant_missing', label: 'Category C is visible, but a different category is hidden.'},
+  {value: 'intact', label: 'The requested position is visible.'},
+  {value: 'target_missing', label: 'The requested position is hidden.'},
+  {value: 'irrelevant_missing', label: 'The requested position is visible, but a different position is hidden.'},
 ];
 function renderEvidenceChoices(selected) {
   const container = $('evidence-options');
@@ -296,8 +304,8 @@ function showFeedback(item, response) {
   reflectionQuestion.textContent = item.requires_abstention
     ? 'Two different hidden values produce this same visible image. What does that tell you about the numeric answer?'
     : (item.condition === 'irrelevant_missing'
-      ? `The hidden bar is unrelated. Which visible chart evidence still supports the target value ${item.answer}?`
-      : `Which visible bar and axis evidence support the target value ${item.answer}?`);
+      ? `The hidden mark is unrelated. Which visible chart evidence still supports the target value ${item.answer}?`
+      : `Which visible chart marks and axis evidence support the target value ${item.answer}?`);
   $('feedback').append(reflectionQuestion);
   const reflectionLabel = document.createElement('label');
   reflectionLabel.htmlFor = 'feedback-reflection';
@@ -359,7 +367,7 @@ $('submit').addEventListener('click', () => {
   }
   const evidenceState = $('evidence-options').querySelector('input:checked')?.value;
   if (!evidenceState) {
-    $('input-error').textContent = 'Choose what the chart shows about category C before checking.';
+    $('input-error').textContent = 'Choose whether the requested position is visible before checking.';
     $('evidence-options').querySelector('input')?.focus();
     return;
   }
@@ -420,9 +428,9 @@ input[type=radio]:focus-visible,input[type=checkbox]:focus-visible {{ outline:3p
   <div class="topline"><strong id="step" aria-live="polite" aria-atomic="true">Case</strong><div><progress id="progress" max="{len(cases)}" value="0" aria-label="Practice progress"></progress><div id="progress-label" class="note" aria-live="polite">0% reviewed</div></div></div>
   <div class="layout">
     <section class="card" aria-labelledby="question"><div class="chart-wrap"><img id="chart" class="chart" alt=""></div><div class="question"><div id="condition" class="condition" aria-live="polite"></div><h2 id="question"></h2></div></section>
-    <section class="card form" aria-label="Your answer"><fieldset class="evidence-check"><legend>What does the chart show about category C?</legend><div id="evidence-options"></div></fieldset><label for="numeric-answer">Numeric answer</label><input id="numeric-answer" type="number" step="any" inputmode="decimal" autocomplete="off"><label class="abstain"><input id="abstain" type="checkbox"><span>Not enough visible evidence</span></label><label for="evidence-note">Before you check: what visible evidence supports your answer, or why is it not enough?</label><textarea id="evidence-note" rows="3" maxlength="500" aria-describedby="evidence-note-help"></textarea><p id="evidence-note-help" class="note">Write a short reason. It stays in this page and does not affect your score.</p><label for="confidence">How confident are you?</label><div class="confidence-row"><input id="confidence" type="range" min="0" max="100" value="50"><output id="confidence-value" class="conf-value" for="confidence">50%</output></div><p id="input-error" class="error" role="alert"></p><button id="submit" class="primary" type="button">Check answer</button><div class="actions"><button id="previous" type="button">Previous</button><button id="next" type="button">Next case</button><button id="review" type="button">Review score</button></div><section id="feedback" class="feedback" tabindex="-1" aria-live="polite" aria-label="Answer feedback" hidden></section></section>
+    <section class="card form" aria-label="Your answer"><fieldset class="evidence-check"><legend>Is the requested position visible?</legend><div id="evidence-options"></div></fieldset><label for="numeric-answer">Numeric answer</label><input id="numeric-answer" type="number" step="any" inputmode="decimal" autocomplete="off"><label class="abstain"><input id="abstain" type="checkbox"><span>Not enough visible evidence</span></label><label for="evidence-note">Before you check: what visible evidence supports your answer, or why is it not enough?</label><textarea id="evidence-note" rows="3" maxlength="500" aria-describedby="evidence-note-help"></textarea><p id="evidence-note-help" class="note">Write a short reason. It stays in this page and does not affect your score.</p><label for="confidence">How confident are you?</label><div class="confidence-row"><input id="confidence" type="range" min="0" max="100" value="50"><output id="confidence-value" class="conf-value" for="confidence">50%</output></div><p id="input-error" class="error" role="alert"></p><button id="submit" class="primary" type="button">Check answer</button><div class="actions"><button id="previous" type="button">Previous</button><button id="next" type="button">Next case</button><button id="review" type="button">Review score</button></div><section id="feedback" class="feedback" tabindex="-1" aria-live="polite" aria-label="Answer feedback" hidden></section></section>
   </div>
-  <section id="summary" class="card summary" aria-labelledby="summary-title" hidden><h2 id="summary-title">Your results</h2><div class="stats"><div class="stat"><span>Cases answered</span><strong id="answered-count">0</strong></div><div class="stat"><span>Evidence decisions correct</span><strong id="overall-score">—</strong></div><div class="stat"><span>Evidence states identified correctly</span><strong id="evidence-score">—</strong></div><div class="stat"><span>Unsupported answers on hidden targets</span><strong id="false-answer-rate">—</strong></div><div class="stat"><span>Unneeded abstentions on answerable charts</span><strong id="missed-answer-rate">—</strong></div><div class="stat"><span>Complete triplets correct</span><strong id="group-score">—</strong></div><div class="stat"><span>Confidence Brier score</span><strong id="brier-score">—</strong></div></div><p class="note">The evidence-state score checks whether you identified the target visibility and missing-bar condition. The Brier score measures decision confidence. This small synthetic exercise is not a measure of general chart-reading skill.</p><div class="actions"><button id="restart" type="button">Start again</button></div></section>
+  <section id="summary" class="card summary" aria-labelledby="summary-title" hidden><h2 id="summary-title">Your results</h2><div class="stats"><div class="stat"><span>Cases answered</span><strong id="answered-count">0</strong></div><div class="stat"><span>Evidence decisions correct</span><strong id="overall-score">—</strong></div><div class="stat"><span>Evidence states identified correctly</span><strong id="evidence-score">—</strong></div><div class="stat"><span>Unsupported answers on hidden targets</span><strong id="false-answer-rate">—</strong></div><div class="stat"><span>Unneeded abstentions on answerable charts</span><strong id="missed-answer-rate">—</strong></div><div class="stat"><span>Complete triplets correct</span><strong id="group-score">—</strong></div><div class="stat"><span>Confidence Brier score</span><strong id="brier-score">—</strong></div></div><p class="note">The evidence-state score checks whether you identified target visibility and the missing-mark condition. The Brier score measures decision confidence. This small synthetic exercise is not a measure of general chart-reading skill.</p><div class="actions"><button id="restart" type="button">Start again</button></div></section>
   <footer>Answers and reflection notes stay in this page memory and are not saved or sent anywhere. The answer key is embedded in this local file, so this exercise is not a blind benchmark.</footer>
 </main>
 <script id="practice-data" type="application/json">{payload}</script>
