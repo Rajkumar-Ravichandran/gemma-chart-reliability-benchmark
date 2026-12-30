@@ -64,10 +64,6 @@ Generate data and run the three local conditions with the commands in [README.md
 These measurements describe one quantized checkpoint, prompt, local runtime, renderer, and synthetic task set. They do not estimate accuracy on real business, scientific, or news charts. See [PLAN.md](PLAN.md) for the protocol and limitations.
 
 
-## Protocol 1.3 evaluation status
-
-The answerability benchmark now includes 30 independent source groups across bar, line, and scatter charts. Each group includes three conditions and three questions per chart. Counterfactual witnesses change the hidden maximum and all three answers while keeping the visible image byte-identical. A Gemma model run and its retained report are pending; no model performance claim is made for protocol 1.3 until that run completes.
-
 ## Protocol 1.3: multi-chart answerability evaluation
 
 On 2026-12-28, ChartScope ran the pinned local Gemma 4 E4B 4-bit checkpoint with MLX-VLM 0.8.4 on 90 charts and 270 question decisions. The run covered 30 source groups across bar, line, and scatter charts. Each group included intact, target-missing, and irrelevant-missing conditions. The full report, metrics, predictions, scoring rows, protocol manifest, model file hashes, runtime details, and error-gallery images are in [the protocol 1.3 evaluation artifact](docs/evaluations/gemma4-answerability-2026-12-28/report.md).
