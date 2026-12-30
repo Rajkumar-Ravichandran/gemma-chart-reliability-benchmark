@@ -820,5 +820,10 @@ def score_run(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, Any]:
     if split == "robustness":
         summary["paired_quality_stress"] = _paired_quality_stress(rows)
     result = {"run": metadata, "dataset_dir": str(root.resolve()), "overall": summary, "slices": slices, "rows": rows}
+    protocol = json.loads((root / "protocol.json").read_text(encoding="utf-8"))
+    if protocol.get("dataset_type") == "chartscope_renderer_transfer_v1":
+        from .template_transfer import summarize_renderer_transfer
+
+        result["renderer_transfer"] = summarize_renderer_transfer(rows)
     return result
 

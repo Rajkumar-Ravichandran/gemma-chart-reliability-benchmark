@@ -26,6 +26,7 @@ from .pdf_detection import (
 from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
+from .template_transfer import generate_template_transfer_dataset
 from .temporal import (
     generate_temporal_dataset,
     run_temporal,
@@ -42,6 +43,12 @@ def _parser() -> argparse.ArgumentParser:
         "generate", help="generate deterministic dev/eval, answerability, and image-quality data"
     )
     generate.add_argument("--out", type=Path, required=True)
+
+    transfer_generate = subparsers.add_parser(
+        "generate-template-transfer",
+        help="generate paired charts for an independent renderer-layout transfer test",
+    )
+    transfer_generate.add_argument("--out", type=Path, required=True)
 
     run = subparsers.add_parser("run", help="run one inference condition")
     run.add_argument("--data", type=Path, required=True)
@@ -164,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "generate":
             print(json.dumps(generate_dataset(args.out), indent=2))
+        elif args.command == "generate-template-transfer":
+            print(json.dumps(generate_template_transfer_dataset(args.out), indent=2))
         elif args.command == "run":
             print(json.dumps(run_inference(
                 args.data, args.out, args.split, args.backend, args.control,

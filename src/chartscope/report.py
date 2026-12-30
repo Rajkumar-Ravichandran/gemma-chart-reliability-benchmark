@@ -314,6 +314,27 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend(["", "### Visual style preset", "", "| Preset | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
     for name, values in scored["slices"]["style_preset"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} |")
+    transfer = scored.get("renderer_transfer")
+    if transfer is not None:
+        interval = transfer["delta_ci_95"]
+        lines.extend([
+            "",
+            "## Paired renderer transfer",
+            "",
+            "The same source charts and questions use the primary and independent layout implementations. The delta is transfer accuracy minus primary-renderer accuracy.",
+            "",
+            "| Measure | Result |",
+            "|---|---:|",
+            f"| Primary-renderer accuracy | {_fmt(transfer['baseline_accuracy'])} |",
+            f"| Independent-layout accuracy | {_fmt(transfer['transfer_accuracy'])} |",
+            f"| Paired accuracy change | {_fmt(transfer['accuracy_delta_transfer_minus_baseline'])} |",
+            f"| 95% source-chart bootstrap interval | [{_fmt(interval[0])}, {_fmt(interval[1])}] |",
+            f"| Paired chart-question answers | {transfer['paired_question_count']} |",
+            f"| Independent source charts | {transfer['independent_source_clusters']} |",
+            f"| Charts improved / unchanged / worsened | {transfer['clusters_improved']} / {transfer['clusters_unchanged']} / {transfer['clusters_worsened']} |",
+            "",
+            "The interval describes only the paired synthetic source charts in this set. It does not establish performance on real-world charts.",
+        ])
     if scored["run"].get("split") == "robustness":
         stress = overall["paired_quality_stress"]
         lines.extend([

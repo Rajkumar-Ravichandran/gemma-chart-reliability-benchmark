@@ -450,6 +450,11 @@ def validate_split_isolation(root: str | Path) -> None:
 
             validate_pdf_corpus(base, protocol)
             return
+        if protocol.get("dataset_type") == "chartscope_renderer_transfer_v1":
+            from .template_transfer import validate_template_transfer_dataset
+
+            validate_template_transfer_dataset(base, protocol)
+            return
     dev = read_jsonl(base / "inputs" / "dev.jsonl")
     evaluation = read_jsonl(base / "inputs" / "eval.jsonl")
     dev_seeds = {row["source_seed"] for row in dev}
