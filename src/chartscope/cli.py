@@ -18,6 +18,11 @@ from .multichart import (
     write_multichart_report,
 )
 from .pdf_corpus import build_pdf_corpus
+from .pdf_detection import (
+    DEFAULT_IOU_THRESHOLDS,
+    score_pdf_detection,
+    write_pdf_detection_report,
+)
 from .practice import MAX_GROUPS, write_practice_page
 from .report import write_report
 from .scoring import score_run
@@ -99,6 +104,25 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
     )
     mineru_template.add_argument("--source-url", default="", help="public source URL, if available")
+
+    pdf_detect = subparsers.add_parser(
+        "pdf-detect", help="evaluate PDF chart-region proposals against reviewed boxes"
+    )
+    pdf_detect_commands = pdf_detect.add_subparsers(dest="pdf_detect_command", required=True)
+    pdf_detect_score = pdf_detect_commands.add_parser(
+        "score", help="score MinerU candidates with one-to-one IoU matching"
+    )
+    pdf_detect_score.add_argument("--gold-manifest", type=Path, required=True)
+    pdf_detect_score.add_argument("--candidate-manifest", type=Path, required=True)
+    pdf_detect_score.add_argument(
+        "--source-pdf", type=Path, action="append", default=[],
+        help="fully reviewed PDF with no human chart boxes; include proposals if present (repeat as needed)",
+    )
+    pdf_detect_score.add_argument(
+        "--iou-threshold", type=float, nargs="+", default=list(DEFAULT_IOU_THRESHOLDS),
+        help="one or more IoU thresholds in (0, 1] (default: 0.5 0.75)",
+    )
+    pdf_detect_score.add_argument("--out", type=Path, required=True, help="new or empty report directory")
 
     multichart = subparsers.add_parser("multichart", help="generate and evaluate paired-chart reasoning")
     multichart_commands = multichart.add_subparsers(dest="multichart_command", required=True)
@@ -184,6 +208,15 @@ def main(argv: list[str] | None = None) -> int:
                         indent=2,
                     )
                 )
+        elif args.command == "pdf-detect":
+            result = score_pdf_detection(
+                args.gold_manifest,
+                args.candidate_manifest,
+                thresholds=tuple(args.iou_threshold),
+                source_pdfs=tuple(args.source_pdf),
+            )
+            report = write_pdf_detection_report(result, args.out)
+            print(f"PDF chart detection report: {report}")
         elif args.command == "multichart":
             if args.multichart_command == "generate":
                 print(json.dumps(generate_multichart_dataset(args.out), indent=2))
