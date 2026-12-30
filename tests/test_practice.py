@@ -102,6 +102,8 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "The requested position is visible, but a different position is hidden." in template
     assert "response.evidenceState === item.condition" in template
     assert 'id="evidence-score"' in page
+    assert "Answer and abstention decisions correct" in page
+    assert "Evidence decisions correct" not in page
     assert 'id="evidence-note" rows="3" maxlength="500"' in page
     assert 'aria-describedby="evidence-note-help"' in page
     assert "Give a short reason based on the visible chart evidence before checking." in page
@@ -122,6 +124,7 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert "$('chart-dialog').showModal()" in page
     assert "$('chart-dialog').close()" in page
     assert "$('review').disabled = completed === 0;" in page
+    assert "evidenceNotes.fill('');" in page
     assert "Confidence Brier score" in page
     assert "https://" not in page
     match = re.search(r'<script id="practice-data" type="application/json">(.*?)</script>', page, re.DOTALL)
