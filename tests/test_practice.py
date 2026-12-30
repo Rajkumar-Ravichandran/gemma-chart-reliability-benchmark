@@ -131,6 +131,13 @@ def test_practice_page_is_offline_accessible_and_deterministic(
     assert all(case["image"].startswith("data:image/png;base64,") for case in cases)
 
 
+def test_practice_page_balances_title_wrapping(dataset_dir: Path) -> None:
+    page = render_practice_html(load_practice_cases(dataset_dir, groups=1))
+
+    assert "h1 {" in page
+    assert "text-wrap:balance" in page
+
+
 def test_practice_writer_refuses_symlink_without_changing_target(
     dataset_dir: Path, tmp_path: Path
 ) -> None:
