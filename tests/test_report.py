@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -31,6 +32,7 @@ def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypa
     output = tmp_path / "artifacts" / "offline-demo" / "report-fixture"
     assert (output / "report.md").is_file()
     assert (output / "metrics.json").is_file()
+    assert (output / "summary.svg").is_file()
     assert (output / "gallery").is_dir()
     assert "Fixture results are pipeline checks" in capsys.readouterr().out
 
@@ -56,9 +58,18 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "## Confidence risk-coverage" in report
     assert "## Scatter direction sensitivity (secondary)" in report
     assert "depends on the bin count and sample size" in report
+    assert "![Overall rates and accuracy by comparison group](summary.svg)" in report
+    summary = report_path.parent / "summary.svg"
+    root = ET.parse(summary).getroot()
+    assert root.attrib["role"] == "img"
+    assert root.find("{http://www.w3.org/2000/svg}title") is not None
+    assert root.find("{http://www.w3.org/2000/svg}desc") is not None
+    assert "95% cluster CI:" in "".join(root.itertext())
     assert (report_path.parent / "gallery").is_dir()
     gallery_alts = [
-        line.split("](", 1)[0][2:] for line in report.splitlines() if line.startswith("![")
+        line.split("](", 1)[0][2:]
+        for line in report.splitlines()
+        if line.startswith("![") and "](gallery/" in line
     ]
     assert gallery_alts
     assert all(" chart for " in alt and " task (" in alt for alt in gallery_alts)
@@ -66,6 +77,22 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
+
+
+def test_summary_svg_escapes_untrusted_style_names(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    style_name = "style <script>alert(1)</script>"
+    scored["slices"]["style_preset"] = {
+        style_name: {"accuracy_all": 0.5, "coverage": 0.75, "n": 8}
+    }
+
+    report_path = write_report(scored, tmp_path / "report")
+
+    root = ET.parse(report_path.parent / "summary.svg").getroot()
+    assert root.find(".//{http://www.w3.org/2000/svg}script") is None
+    assert style_name in "".join(root.itertext())
 
 
 def test_rerunning_report_removes_stale_gallery_images(
@@ -153,7 +180,7 @@ def test_report_preflights_gallery_before_removing_existing_images(
     existing_image.write_bytes(b"keep")
     existing_outputs = {
         name: report_dir / name
-        for name in ("metrics.json", "scored_examples.jsonl", "report.md")
+        for name in ("metrics.json", "scored_examples.jsonl", "report.md", "summary.svg")
     }
     for path in existing_outputs.values():
         path.write_text(f"keep {path.name}")
@@ -180,6 +207,8 @@ def test_report_preserves_existing_outputs_when_source_gallery_image_is_missing(
     existing_image.write_bytes(b"previous gallery")
     existing_report = report_dir / "report.md"
     existing_report.write_text("previous report", encoding="utf-8")
+    existing_summary = report_dir / "summary.svg"
+    existing_summary.write_text("previous summary", encoding="utf-8")
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
     scored = score_run(dataset_dir, run_dir)
     for row in scored["rows"]:
@@ -190,9 +219,12 @@ def test_report_preserves_existing_outputs_when_source_gallery_image_is_missing(
 
     assert existing_image.read_bytes() == b"previous gallery"
     assert existing_report.read_text(encoding="utf-8") == "previous report"
+    assert existing_summary.read_text(encoding="utf-8") == "previous summary"
 
 
-@pytest.mark.parametrize("name", ["metrics.json", "scored_examples.jsonl", "report.md"])
+@pytest.mark.parametrize(
+    "name", ["metrics.json", "scored_examples.jsonl", "report.md", "summary.svg"]
+)
 def test_report_refuses_symlinked_output_files_before_writing(
     dataset_dir: Path, tmp_path: Path, name: str
 ) -> None:
@@ -320,7 +352,10 @@ def test_answerability_report_labels_abstentions_and_limits(dataset_dir: Path, t
     run_dir = tmp_path / "answerability-run"
     run_inference(dataset_dir, run_dir, split="answerability", backend_name="fixture")
     report = write_report(score_run(dataset_dir, run_dir), tmp_path / "answerability-report").read_text()
+    summary_svg = (tmp_path / "answerability-report" / "summary.svg").read_text()
     assert "## Answerability and abstention" in report
+    assert "Accuracy by evidence condition" in summary_svg
+    assert "intact" in summary_svg and "target_missing" in summary_svg
     assert "Correct abstention rate | 1.000" in report
     assert "Complete nine-answer group success | 0.000 | [0.000, 0.000] | 0/30" in report
     assert "Intervals use a percentile bootstrap" in report
