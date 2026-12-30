@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 
 from chartscope.cli import main
-from chartscope.inference import run_inference
+from chartscope.inference import run_inference, run_oracle
 from chartscope.pdf_corpus import build_pdf_corpus, validate_pdf_corpus
+from chartscope.report import write_report
 from chartscope.scoring import score_run
 
 
@@ -77,7 +78,8 @@ def test_pdf_corpus_runs_through_inference_and_scoring(tmp_path: Path) -> None:
     run_inference(data, run, split="eval", backend_name="fixture")
     result = score_run(data, run)
     assert result["overall"]["n"] == 2
-    assert result["overall"]["source_seed_clusters"] == 1
+    assert result["overall"]["source_document_clusters"] == 1
+    assert "source_seed_clusters" not in result["overall"]
     assert (
         result["overall"]["accuracy_all_cluster_bootstrap"]["accuracy_all_95_ci"]
         is None
@@ -99,14 +101,19 @@ def test_pdf_bootstrap_keeps_all_chart_families_in_one_document_cluster(
     data = tmp_path / "data"
     build_pdf_corpus(manifest, data)
     run = tmp_path / "run"
-    run_inference(data, run, split="eval", backend_name="fixture")
-    overall = score_run(data, run)["overall"]
+    run_oracle(data, run, split="eval")
+    scored = score_run(data, run)
+    overall = scored["overall"]
     assert overall["source_document_clusters"] == 2
+    assert "source_seed_clusters" not in overall
     assert overall["accuracy_all_cluster_bootstrap"]["clusters"] == 2
     assert overall["accuracy_all_cluster_bootstrap"]["method"].startswith(
         "source-document cluster"
     )
     assert overall["confidence_cluster_bootstrap"]["clusters"] == 2
+    report = write_report(scored, tmp_path / "report").read_text(encoding="utf-8")
+    assert "| Independent source document clusters | 2 |" in report
+    assert "| Independent source seed clusters | 3 |" not in report
 
 
 def test_pdf_corpus_rejects_document_leakage_across_splits(tmp_path: Path) -> None:

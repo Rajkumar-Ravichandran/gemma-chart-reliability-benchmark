@@ -162,6 +162,12 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     ci_text = f"[{_fmt(interval[0])}, {_fmt(interval[1])}]" if interval else f"not estimable ({interval_result.get('reason', 'insufficient independent clusters')})"
     confidence_intervals = overall["confidence_cluster_bootstrap"]
     confidence_ci = confidence_intervals.get("intervals_95") or {}
+    if "source_document_clusters" in overall:
+        source_cluster_label = "source document clusters"
+        source_cluster_count = overall["source_document_clusters"]
+    else:
+        source_cluster_label = "source seed clusters"
+        source_cluster_count = overall["source_seed_clusters"]
 
     def confidence_ci_text(metric: str) -> str:
         bounds = confidence_ci.get(metric)
@@ -213,7 +219,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| 95% source-cluster bootstrap CI: Brier / ECE / risk-coverage area | {confidence_ci_text('brier_score')} / {confidence_ci_text('expected_calibration_error')} / {confidence_ci_text('risk_coverage_area')} |",
         f"| Mean inference latency | {_fmt(overall['mean_latency_seconds'])} seconds/chart |",
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
-        f"| Independent source seed clusters | {overall['source_seed_clusters']} |",
+        f"| Independent {source_cluster_label} | {source_cluster_count} |",
         f"| Visual style presets | {overall['style_presets']} |",
         "",
         (
