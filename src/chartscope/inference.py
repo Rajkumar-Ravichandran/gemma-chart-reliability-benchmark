@@ -5,11 +5,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib.metadata
+import ipaddress
 import json
+import math
+import mimetypes
+import os
 import platform
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -31,6 +37,8 @@ PROMPT_INSTRUCTIONS = (
     "Confidence must be a number from 0 to 1. Do not add commentary."
 )
 MAGNITUDE_API_URL = "http://127.0.0.1:10100/inference/v1/chat/completions"
+LOCAL_VLM_API_URL = "http://127.0.0.1:8000/v1/chat/completions"
+LOCAL_VLM_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
 def _prepare_run_output(output_dir: str | Path) -> Path:
@@ -216,6 +224,134 @@ class MagnitudeBackend:
         raise RuntimeError("Magnitude returned no text content")
 
 
+class LocalVlmBackend:
+    """Send chart images to a loopback-only OpenAI-compatible VLM server."""
+
+    name = "local-openai-compatible-vlm"
+
+    def __init__(
+        self,
+        model_id: str | None = None,
+        api_url: str | None = None,
+        api_key: str | None = None,
+    ) -> None:
+        self.model_id = model_id or os.environ.get("CHARTSCOPE_LOCAL_VLM_MODEL", "").strip()
+        if not self.model_id:
+            raise RuntimeError("Set CHARTSCOPE_LOCAL_VLM_MODEL to an exact local model ID")
+        configured_url = api_url or os.environ.get("CHARTSCOPE_LOCAL_VLM_URL", LOCAL_VLM_API_URL)
+        self.api_url = _validate_local_vlm_url(configured_url)
+        configured_key = api_key
+        if configured_key is None:
+            configured_key = os.environ.get("CHARTSCOPE_LOCAL_VLM_API_KEY")
+        self.api_key = configured_key.strip() if configured_key else None
+        if self.api_key and any(character in self.api_key for character in "\r\n"):
+            raise RuntimeError("CHARTSCOPE_LOCAL_VLM_API_KEY must not contain line breaks")
+
+    def generate(self, image_path: Path | None, questions: list[dict[str, str]]) -> str:
+        content: list[dict[str, Any]] = [
+            {"type": "text", "text": _prompt(questions, image_present=image_path is not None)}
+        ]
+        if image_path is not None:
+            image_mime, _ = mimetypes.guess_type(image_path.name)
+            if image_mime not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                raise RuntimeError("Local VLM input image must be PNG, JPEG, WEBP, or GIF")
+            encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{image_mime};base64,{encoded}"},
+                }
+            )
+        payload = json.dumps(
+            {
+                "model": self.model_id,
+                "messages": [{"role": "user", "content": content}],
+                "max_tokens": 512,
+                "temperature": 0,
+                "stream": False,
+            }
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        request = urllib.request.Request(
+            self.api_url, data=payload, headers=headers, method="POST"
+        )
+        try:
+            opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({}), _LocalOnlyRedirectHandler()
+            )
+            with opener.open(request, timeout=180) as response:
+                raw = response.read(LOCAL_VLM_MAX_RESPONSE_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(
+                f"Local VLM server returned HTTP {exc.code}; check its model and API key settings."
+            ) from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise RuntimeError(
+                "Cannot reach the configured local VLM server. Start the server and confirm its loopback URL."
+            ) from exc
+        if len(raw) > LOCAL_VLM_MAX_RESPONSE_BYTES:
+            raise RuntimeError("Local VLM server response exceeds the 8 MiB limit")
+        try:
+            result = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Local VLM server returned invalid JSON") from exc
+        try:
+            message = result["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("Local VLM server returned an invalid chat-completion response") from exc
+        if isinstance(message, str):
+            return message
+        if isinstance(message, list):
+            text_parts = [
+                part["text"]
+                for part in message
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ]
+            if text_parts:
+                return "\n".join(text_parts)
+        raise RuntimeError("Local VLM server returned no supported text content")
+
+
+def _validate_local_vlm_url(value: str) -> str:
+    """Accept only a plain HTTP chat-completions URL on an explicit loopback host."""
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeError("CHARTSCOPE_LOCAL_VLM_URL must be a local chat-completions URL")
+    url = value.strip()
+    try:
+        parts = urllib.parse.urlsplit(url)
+        hostname = parts.hostname
+        port = parts.port
+    except ValueError as exc:
+        raise RuntimeError("CHARTSCOPE_LOCAL_VLM_URL is malformed") from exc
+    if (
+        parts.scheme != "http"
+        or hostname is None
+        or parts.username is not None
+        or parts.password is not None
+        or "?" in url
+        or "#" in url
+        or parts.path != "/v1/chat/completions"
+    ):
+        raise RuntimeError(
+            "CHARTSCOPE_LOCAL_VLM_URL must use HTTP, /v1/chat/completions, and no credentials, query, or fragment"
+        )
+    if port is not None and not 1 <= port <= 65_535:
+        raise RuntimeError("CHARTSCOPE_LOCAL_VLM_URL port must be from 1 to 65535")
+    normalized_host = hostname.lower()
+    if normalized_host != "localhost":
+        try:
+            loopback = ipaddress.ip_address(normalized_host).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise RuntimeError(
+                "CHARTSCOPE_LOCAL_VLM_URL host must be localhost or a loopback IP address"
+            )
+    return url
+
+
 class _LocalOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Do not allow a local inference server to redirect image data elsewhere."""
 
@@ -230,7 +366,86 @@ def _make_backend(name: str) -> Backend:
         return MlxGemmaBackend()
     if name == "magnitude":
         return MagnitudeBackend()
+    if name == "local-vlm":
+        return LocalVlmBackend()
     raise ValueError(f"Unknown backend: {name}")
+
+
+def _latency_percentile(values: list[float], quantile: float) -> float | None:
+    """Return a deterministic nearest-rank latency percentile."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, math.ceil(quantile * len(ordered)))
+    return ordered[rank - 1]
+
+
+def _one_prediction(
+    backend: Backend,
+    root: Path,
+    row: dict[str, Any],
+    control: str,
+    wrong_images: dict[str, str],
+    submitted_at: float | None = None,
+) -> dict[str, Any]:
+    start = time.perf_counter() if submitted_at is None else submitted_at
+    image = None
+    if control == "image":
+        image = resolve_dataset_image(root, row["image"])
+    elif control == "wrong_image":
+        image = resolve_dataset_image(root, wrong_images[row["example_id"]])
+    try:
+        raw = backend.generate(image, row["questions"])
+        error = None
+    except Exception as exc:  # noqa: BLE001 - Keep backend failures in the evaluation denominator.
+        raw = ""
+        error = f"{type(exc).__name__}: {exc}"
+        for private_path in (str(root.resolve()), str(getattr(backend, "local_path", ""))):
+            if private_path and private_path != ".":
+                error = error.replace(private_path, "<local-path>")
+    return {
+        "example_id": row["example_id"],
+        "control": control,
+        "presented_image": str(image.relative_to(root)) if image is not None else None,
+        "raw_response": raw,
+        "latency_seconds": time.perf_counter() - start,
+        "error": error,
+        "prompt_sha256": hashlib.sha256(
+            _prompt(row["questions"], image_present=control != "question_only").encode()
+        ).hexdigest(),
+    }
+
+
+def _run_prediction_batch(
+    backend: Backend,
+    root: Path,
+    rows: list[dict[str, Any]],
+    control: str,
+    wrong_images: dict[str, str],
+    concurrency: int,
+) -> list[dict[str, Any]]:
+    if concurrency == 1 or len(rows) < 2:
+        return [
+            _one_prediction(
+                backend, root, row, control, wrong_images, time.perf_counter()
+            )
+            for row in rows
+        ]
+    with ThreadPoolExecutor(max_workers=concurrency) as executor:
+        futures = [
+            executor.submit(
+                _one_prediction,
+                backend,
+                root,
+                row,
+                control,
+                wrong_images,
+                time.perf_counter(),
+            )
+            for row in rows
+        ]
+        # Future results are read in input order. Completion order cannot reorder reports.
+        return [future.result() for future in futures]
 
 
 def _mismatched_images(rows: list[dict[str, Any]]) -> dict[str, str]:
@@ -255,10 +470,18 @@ def run_inference(
     backend_name: str = "fixture",
     control: str = "image",
     per_cell: int | None = None,
+    concurrency: int = 1,
+    warmup_requests: int = 0,
 ) -> dict[str, Any]:
     """Run one condition and preserve raw responses and provenance."""
     if control not in {"image", "question_only", "wrong_image"}:
         raise ValueError(f"Unsupported control: {control}")
+    if type(concurrency) is not int or not 1 <= concurrency <= 16:
+        raise ValueError("concurrency must be an integer from 1 to 16")
+    if type(warmup_requests) is not int or not 0 <= warmup_requests <= 64:
+        raise ValueError("warmup_requests must be an integer from 0 to 64")
+    if backend_name != "local-vlm" and (concurrency != 1 or warmup_requests != 0):
+        raise ValueError("concurrency and warmup_requests are only available with the local-vlm backend")
     if split == "answerability" and control != "image":
         raise ValueError("Answerability runs require the original image control")
     if split == "robustness" and control != "image":
@@ -288,33 +511,19 @@ def run_inference(
         rows.sort(key=lambda row: row["example_id"])
     backend = _make_backend(backend_name)
     wrong_images = _mismatched_images(all_rows) if control == "wrong_image" else {}
-    predictions: list[dict[str, Any]] = []
-    for row in rows:
-        image = None
-        if control == "image":
-            image = resolve_dataset_image(root, row["image"])
-        elif control == "wrong_image":
-            image = resolve_dataset_image(root, wrong_images[row["example_id"]])
-        start = time.perf_counter()
-        try:
-            raw = backend.generate(image, row["questions"])
-            error = None
-        except Exception as exc:  # noqa: BLE001 - Keep backend failures in the evaluation denominator.
-            raw = ""
-            error = f"{type(exc).__name__}: {exc}"
-            for private_path in (str(root.resolve()), str(getattr(backend, "local_path", ""))):
-                if private_path and private_path != ".":
-                    error = error.replace(private_path, "<local-path>")
-        elapsed = time.perf_counter() - start
-        predictions.append({
-            "example_id": row["example_id"],
-            "control": control,
-            "presented_image": str(image.relative_to(root)) if image is not None else None,
-            "raw_response": raw,
-            "latency_seconds": elapsed,
-            "error": error,
-            "prompt_sha256": hashlib.sha256(_prompt(row["questions"], image_present=control != "question_only").encode()).hexdigest(),
-        })
+    if warmup_requests and not rows:
+        raise ValueError("warmup_requests requires at least one selected example")
+    warmup_rows = [rows[index % len(rows)] for index in range(warmup_requests)]
+    warmup_predictions = _run_prediction_batch(
+        backend, root, warmup_rows, control, wrong_images, concurrency
+    )
+    warmup_error_count = sum(item["error"] is not None for item in warmup_predictions)
+    measured_start = time.perf_counter()
+    predictions = _run_prediction_batch(
+        backend, root, rows, control, wrong_images, concurrency
+    )
+    wall_clock_seconds = time.perf_counter() - measured_start
+    latencies = [item["latency_seconds"] for item in predictions]
     metadata: dict[str, Any] = {
         "chartscope_version": __version__,
         "protocol_version": PROTOCOL_VERSION,
@@ -324,16 +533,22 @@ def run_inference(
         "dataset_input_sha256": input_digest,
         "model_id": MODEL_ID if backend_name == "mlx" else getattr(backend, "model_id", None),
         "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
-        "inference_endpoint": MAGNITUDE_API_URL if backend_name == "magnitude" else None,
-        "prompt_version": PROMPT_VERSION if backend_name in {"mlx", "magnitude"} else None,
+        "inference_endpoint": (
+            MAGNITUDE_API_URL
+            if backend_name == "magnitude"
+            else getattr(backend, "api_url", None)
+            if backend_name == "local-vlm"
+            else None
+        ),
+        "prompt_version": PROMPT_VERSION if backend_name in {"mlx", "magnitude", "local-vlm"} else None,
         "prompt_template_sha256": hashlib.sha256(
             (PROMPT_VERSION + PROMPT_INSTRUCTIONS).encode()
-        ).hexdigest() if backend_name in {"mlx", "magnitude"} else None,
+        ).hexdigest() if backend_name in {"mlx", "magnitude", "local-vlm"} else None,
         "decode": (
             {"max_tokens": 512, "temperature": 0.0, "top_p": 1.0}
             if backend_name == "mlx"
             else {"max_tokens": 512, "temperature": 0.0}
-            if backend_name == "magnitude"
+            if backend_name in {"magnitude", "local-vlm"}
             else None
         ),
         "python": platform.python_version(),
@@ -351,6 +566,24 @@ def run_inference(
         "example_count": len(rows),
         "evaluated_example_ids": [row["example_id"] for row in rows],
         "per_cell_limit": per_cell,
+        "requested_concurrency": concurrency if backend_name == "local-vlm" else None,
+        "warmup_request_count": warmup_requests if backend_name == "local-vlm" else None,
+        "warmup_error_count": warmup_error_count if backend_name == "local-vlm" else None,
+        "measured_request_count": len(predictions) if backend_name == "local-vlm" else None,
+        "measured_wall_clock_seconds": (
+            round(wall_clock_seconds, 6) if backend_name == "local-vlm" else None
+        ),
+        "request_throughput_per_second": (
+            round(len(predictions) / wall_clock_seconds, 6)
+            if backend_name == "local-vlm" and wall_clock_seconds > 0
+            else None
+        ),
+        "request_latency_p50_seconds": (
+            _latency_percentile(latencies, 0.50) if backend_name == "local-vlm" else None
+        ),
+        "request_latency_p95_seconds": (
+            _latency_percentile(latencies, 0.95) if backend_name == "local-vlm" else None
+        ),
         "fixture_backend_is_not_model_evidence": backend_name == "fixture",
     }
     _write_run_outputs(out, predictions, metadata)

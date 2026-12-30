@@ -62,6 +62,20 @@ chartscope score --data ./artifacts/data --run ./artifacts/run-magnitude-smoke -
 
 The smoke run tests one example in each chart-family/style cell. Run all three image conditions with the same model before comparing results. ChartScope records the model ID and local endpoint. It cannot verify the model checkpoint revision through this API, so preserve the local model ID and Magnitude version with any published results. Adapter tests use a mocked local response and do not count as model evaluation evidence. See the [Magnitude local inference API](https://github.com/magnitudedev/magnitude/blob/main/docs/api/overview.mdx) for its current endpoint behavior.
 
+### Evaluate a local OpenAI-compatible vision server
+
+Use this backend with a local server such as [oMLX](https://github.com/jundot/omlx). It sends requests to loopback only. Set the exact model name returned by the server. If the server requires a key, provide it in `CHARTSCOPE_LOCAL_VLM_API_KEY`; ChartScope does not write the key to run metadata. The endpoint can be changed with `CHARTSCOPE_LOCAL_VLM_URL`, but it must use HTTP on a loopback address and the `/v1/chat/completions` path.
+
+```bash
+export CHARTSCOPE_LOCAL_VLM_MODEL='exact-model-id-from-local-server'
+export CHARTSCOPE_LOCAL_VLM_URL='http://127.0.0.1:8000/v1/chat/completions'
+chartscope run --data ./artifacts/data --split eval --backend local-vlm --per-cell 1 --warmup-requests 2 --concurrency 1 --out ./artifacts/run-local-vlm-serial
+chartscope run --data ./artifacts/data --split eval --backend local-vlm --per-cell 1 --warmup-requests 2 --concurrency 4 --out ./artifacts/run-local-vlm-concurrent
+chartscope score --data ./artifacts/data --run ./artifacts/run-local-vlm-concurrent --out ./artifacts/report-local-vlm-concurrent
+```
+
+Warmup requests are excluded from predictions and measured request counts. Reported concurrency is the requested client worker count. It does not prove that the server used continuous batching. Throughput is measured over the complete prediction batch; p50 and p95 use per-request latency. Compare only runs with the same dataset, split, model, and prompt. These serving measurements do not establish an accuracy improvement or a speedup against another runtime. The default and test suite need no model weights or API key.
+
 See [RESULTS.md](RESULTS.md) for the full evaluation, a paired answerability result with retained model outputs, and a separate compatibility smoke report for Python 3.15.3 and MLX-VLM 0.8.4.
 
 ```bash

@@ -41,9 +41,11 @@ def _parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="run one inference condition")
     run.add_argument("--data", type=Path, required=True)
     run.add_argument("--split", choices=("dev", "eval", "answerability", "robustness"), default="eval")
-    run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
+    run.add_argument("--backend", choices=("fixture", "mlx", "magnitude", "local-vlm"), default="fixture")
     run.add_argument("--control", choices=("image", "question_only", "wrong_image"), default="image")
     run.add_argument("--per-cell", type=int, help="evaluate the first N seeds per chart-family/style cell")
+    run.add_argument("--concurrency", type=int, default=1, help="parallel local-vlm requests (1 to 16)")
+    run.add_argument("--warmup-requests", type=int, default=0, help="unscored local-vlm warmup requests (0 to 64)")
     run.add_argument("--out", type=Path, required=True)
 
     oracle = subparsers.add_parser("oracle", help="write a source-data upper bound; not model inference")
@@ -105,7 +107,7 @@ def _parser() -> argparse.ArgumentParser:
     mc_run = multichart_commands.add_parser("run", help="run a local backend on paired charts")
     mc_run.add_argument("--data", type=Path, required=True)
     mc_run.add_argument("--split", choices=("dev", "eval"), default="eval")
-    mc_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
+    mc_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude", "local-vlm"), default="fixture")
     mc_run.add_argument("--out", type=Path, required=True)
     mc_score = multichart_commands.add_parser("score", help="score a paired-chart run")
     mc_score.add_argument("--data", type=Path, required=True)
@@ -122,7 +124,7 @@ def _parser() -> argparse.ArgumentParser:
     temporal_generate.add_argument("--out", type=Path, required=True)
     temporal_run = temporal_commands.add_parser("run", help="replay frames through a local image backend")
     temporal_run.add_argument("--data", type=Path, required=True)
-    temporal_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude"), default="fixture")
+    temporal_run.add_argument("--backend", choices=("fixture", "mlx", "magnitude", "local-vlm"), default="fixture")
     temporal_run.add_argument("--out", type=Path, required=True)
     temporal_score = temporal_commands.add_parser("score", help="score one temporal frame-replay run")
     temporal_score.add_argument("--data", type=Path, required=True)
@@ -139,7 +141,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "generate":
             print(json.dumps(generate_dataset(args.out), indent=2))
         elif args.command == "run":
-            print(json.dumps(run_inference(args.data, args.out, args.split, args.backend, args.control, args.per_cell), indent=2))
+            print(json.dumps(run_inference(
+                args.data, args.out, args.split, args.backend, args.control,
+                args.per_cell, args.concurrency, args.warmup_requests,
+            ), indent=2))
         elif args.command == "oracle":
             print(json.dumps(run_oracle(args.data, args.out, args.split), indent=2))
         elif args.command == "score":

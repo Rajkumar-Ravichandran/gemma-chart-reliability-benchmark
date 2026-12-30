@@ -94,3 +94,51 @@ Measure whether common raster-quality loss changes answers to the same chart que
 - The CLI runs and scores the robustness split with local fixture, MLX, and Magnitude image backends; the suite does not accept question-only or wrong-image controls.
 - Reports show condition counts, macro native accuracy, macro condition accuracy, paired delta, complete and excluded cluster counts, question-ID mismatches, and a deterministic source-chart cluster-bootstrap interval. Each complete source chart has equal weight; incomplete pairs are excluded and counted.
 - Report limits state that these synthetic degradations do not represent all screenshot pipelines or real-world charts.
+
+## Local VLM server and concurrency evaluation
+
+### Use case
+
+Evaluate chart accuracy and serving behavior through an OpenAI-compatible local vision-language
+server, starting with oMLX. Compare sequential and concurrent requests on the same fixed chart
+inputs. This is a local serving evaluation. It does not establish performance on other machines,
+models, server versions, or real-world charts.
+
+### Protocol and safety
+
+- Add one generic local VLM adapter. Keep the existing MLX and Magnitude backends working.
+- Require an explicit model ID. Use a local OpenAI chat-completions endpoint, restricted to
+  `localhost`, `127.0.0.1`, or `::1` over HTTP. Reject non-loopback hosts, URL credentials,
+  query strings, fragments, unsupported paths, and redirects.
+- Read an optional bearer key from a named environment variable. Do not write it to run metadata,
+  report text, errors, or logs.
+- Keep the existing prompt and decode settings fixed. Send image bytes as a MIME-correct data URL.
+  Accept only documented string or text-block response content; reject malformed or oversized
+  replies.
+- Add optional request concurrency to the primary `run` command. Default to one request at a time.
+  Apply concurrency only to the local VLM backend. Keep output rows in stable dataset order.
+- Allow explicit warm-up requests. Exclude their response records and time from the measured run.
+  Record the warm-up count. A zero count means the first request is measured.
+- Record model ID, loopback endpoint, requested concurrency, warm-up count, measured request count, wall time,
+  throughput, and latency percentiles. Keep chart accuracy and all existing uncertainty measures
+  separate from serving metrics. Do not claim that server-side continuous batching occurred.
+- Compare only the same dataset input digest and evaluated example IDs. Report each run's
+  concurrency and serving metrics. Do not label throughput differences as speedup without a
+  controlled, matched baseline.
+- Document the oMLX setup and the need to record its version and model quantization with results.
+  Tests must not download model weights or require an API key. Adapter tests prove the local API
+  contract only; they are not model-quality evidence.
+
+### Acceptance criteria
+
+- Tests cover allowed loopback forms and reject remote, alternate, credential-bearing, query, and
+  fragment URLs. Tests prove redirects do not reach their target.
+- Tests cover image MIME type, model ID, optional bearer header, response parsing, malformed and
+  oversized responses, HTTP errors, timeout or connection failure, and secret-free metadata.
+- Concurrency tests prove the request limit, stable output ordering, warm-up exclusion, and correct
+  wall-time, throughput, p50, and p95 calculations.
+- The same chart inputs and gold labels feed sequential and concurrent runs. Existing scoring
+  reports accuracy and its cluster-based intervals without using throughput as an accuracy claim.
+- Existing MLX and Magnitude runs retain their behavior. The fixture path remains offline and
+  clearly labeled as pipeline-only evidence.
+- Local unit and full-suite tests pass. No GitHub Actions workflow is added or run.

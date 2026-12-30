@@ -176,6 +176,18 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"- Examples: {overall['charts']} charts / {overall['n']} chart-question answers",
         f"- Model: {_inline_code(scored['run'].get('model_id') or 'none (fixture backend)')}",
         f"- Model revision: {_inline_code(scored['run'].get('model_revision') or 'not applicable')}",
+        *(
+            [
+                f"- Local endpoint: {_inline_code(scored['run'].get('inference_endpoint') or 'not recorded')}",
+                f"- Requested concurrency: {_inline_code(scored['run'].get('requested_concurrency'))}",
+                f"- Warmup requests: {_inline_code(scored['run'].get('warmup_request_count'))} (errors: {_inline_code(scored['run'].get('warmup_error_count'))})",
+                f"- Measured requests: {_inline_code(scored['run'].get('measured_request_count'))}",
+                f"- Measured request throughput: {_fmt(scored['run'].get('request_throughput_per_second'))} requests/second",
+                f"- Request latency p50 / p95: {_fmt(scored['run'].get('request_latency_p50_seconds'))} / {_fmt(scored['run'].get('request_latency_p95_seconds'))} seconds",
+            ]
+            if scored['run'].get('backend') == 'local-openai-compatible-vlm'
+            else []
+        ),
         "",
         *(
             ["> The source-data oracle reads gold answers and is an upper bound only; it is not model evidence or comparable to image-only inference.", ""]

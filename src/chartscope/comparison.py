@@ -22,6 +22,15 @@ def _run_summary(metadata: dict[str, Any]) -> dict[str, Any]:
             "prompt_version",
             "prompt_template_sha256",
             "example_count",
+            "inference_endpoint",
+            "requested_concurrency",
+            "warmup_request_count",
+            "warmup_error_count",
+            "measured_request_count",
+            "measured_wall_clock_seconds",
+            "request_throughput_per_second",
+            "request_latency_p50_seconds",
+            "request_latency_p95_seconds",
         )
     }
 
