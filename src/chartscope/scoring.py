@@ -494,13 +494,19 @@ def _confidence_cluster_bootstrap(
     """Bootstrap confidence metrics by source-seed clusters within chart family."""
     if draws < 1:
         raise ValueError("Bootstrap draw count must be positive")
+    confidence_rows = [
+        row
+        for row in rows
+        if not row.get("abstain", False)
+        and row.get("confidence") is not None
+        and math.isfinite(row["confidence"])
+        and 0 <= row["confidence"] <= 1
+    ]
     document_groups = _pdf_document_groups(rows)
     if document_groups is not None:
         by_document: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for row in rows:
-            confidence = row.get("confidence")
-            if confidence is not None and math.isfinite(confidence) and 0 <= confidence <= 1:
-                by_document[row["source_document_sha256"]].append(row)
+        for row in confidence_rows:
+            by_document[row["source_document_sha256"]].append(row)
         result: dict[str, Any] = {
             "method": "source-document cluster percentile bootstrap; chart families and questions stay clustered",
             "draws": draws,
@@ -537,10 +543,8 @@ def _confidence_cluster_bootstrap(
         }
         return result
     by_family: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
-    for row in rows:
-        confidence = row.get("confidence")
-        if confidence is not None and math.isfinite(confidence) and 0 <= confidence <= 1:
-            by_family[row["chart_family"]][int(row["source_seed"])].append(row)
+    for row in confidence_rows:
+        by_family[row["chart_family"]][int(row["source_seed"])].append(row)
     result: dict[str, Any] = {
         "method": "stratified source-seed cluster percentile bootstrap; questions and styles stay clustered",
         "draws": draws,

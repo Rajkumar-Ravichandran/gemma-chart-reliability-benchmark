@@ -48,6 +48,10 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "Confidence expected calibration error" in report
     assert "Confidence risk-coverage area" in report
     assert "source-cluster bootstrap CI: Brier / ECE / risk-coverage area" in report
+    assert (
+        "| 95% source-cluster bootstrap CI: Brier / ECE / risk-coverage area | "
+        "not estimable / not estimable / not estimable |"
+    ) in report
     assert "Accuracy, all questions (abstain correct only when required)" in report
     assert "## Confidence risk-coverage" in report
     assert "## Scatter direction sensitivity (secondary)" in report
