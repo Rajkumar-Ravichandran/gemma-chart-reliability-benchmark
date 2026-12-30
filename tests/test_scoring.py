@@ -13,6 +13,7 @@ from chartscope.scoring import (
     _confidence_calibration,
     _confidence_cluster_bootstrap,
     _direction_alias,
+    _extract_object,
     _is_correct,
     _risk_coverage,
     _summary,
@@ -214,6 +215,13 @@ def test_invalid_and_partial_json_are_detected() -> None:
     parsed = _answer_map('prefix {"answers":[{"id":"x","answer":1}]} suffix')
     assert parsed is not None and parsed["x"]["answer"] == 1
     assert _answer_map('{"answers":"wrong shape"}') is None
+
+
+def test_extract_object_accepts_string_subclasses() -> None:
+    class ResponseText(str):
+        pass
+
+    assert _extract_object(ResponseText('{"answers": []}')) == {"answers": []}
 
 
 def test_answerability_scores_abstention_and_unsupported_answers(dataset_dir: Path, tmp_path: Path) -> None:
@@ -453,8 +461,8 @@ def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_pat
     assert all(not row["parse_ok"] for row in own)
 
 
-@pytest.mark.parametrize("invalid_response", [{}, [], None, 7])
-def test_scoring_treats_non_string_raw_response_as_parse_failure(
+@pytest.mark.parametrize("invalid_response", ["not json", {}, [], None, 7])
+def test_scoring_preserves_invalid_raw_response_and_marks_parse_failure(
     dataset_dir: Path, tmp_path: Path, invalid_response: object
 ) -> None:
     run_dir = tmp_path / "non-string-response"
