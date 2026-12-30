@@ -38,6 +38,54 @@ This adapter follows MinerU's published Middle JSON 2.1 contract. It reads `exte
 `docvortex_layout` page dimensions and uses `chart_body.bbox` or `image_body.bbox` for precise
 crops. See [MinerU's output contract](https://github.com/opendatalab/MinerU/blob/master/docs/en/reference/output_files.md).
 
+## Score chart-region proposals
+
+Use `pdf-detect score` to compare MinerU proposals with reviewed chart-region boxes. The score
+does not measure chart reading. It measures whether a proposal finds the reviewed region. Review
+all charts in every source PDF before you use the result. A missed chart that is not in the gold
+manifest cannot count as a false negative.
+
+The command uses one-to-one matching within each source PDF and page. A pair matches when its
+intersection over union (IoU) meets the threshold. Each proposal and reviewed region can match at
+most once. Extra proposals, including duplicates, count as false positives. Unmatched reviewed
+regions count as false negatives. The default thresholds are 0.50 and 0.75.
+
+The report gives micro precision, recall, F1, and mean IoU for matched pairs. It also gives
+macro page F1, macro document F1, and per-document scores. Groups with no human region and no
+candidate have no region-detection score; the report counts fully empty source PDFs separately.
+`geometry_only` accepts both MinerU `chart` and `image`
+blocks when their boxes overlap a reviewed chart. `mineru_chart_type_only` accepts only blocks
+that MinerU labels `chart`; its image blocks count as false positives. This shows whether a
+failure comes from box placement or MinerU's block type.
+
+Rows that describe the same source must point to the same local PDF bytes. The command checks the
+source PDF hashes, page numbers, page rotations, and crop bounds. It does not write paths, source URLs, hashes, text,
+or images to the report. The report can still reveal information through counts, so keep it local
+when source terms or project privacy require it. It does not estimate uncertainty across source
+documents. The reviewed manifest must contain every chart region in each PDF. For a fully reviewed
+PDF with no chart regions and no MinerU proposal, add that PDF with `--source-pdf`. A MinerU
+candidate PDF without reviewed chart boxes must also be listed this way. The scorer rejects
+candidate PDFs that have no reviewed annotations and are not in this explicit inventory.
+
+MinerU rounds its stored page dimensions to whole points. To handle that conversion, the scorer
+accepts candidate boxes up to 0.5 points beyond a page edge and clips those boxes to the physical
+page before it computes IoU. It rejects larger overflows. Human boxes must stay within the page.
+
+```sh
+uv sync --extra pdf
+uv run chartscope pdf-detect score \
+  --gold-manifest ./reviewed-crops.jsonl \
+  --candidate-manifest ./mineru-crops.jsonl \
+  --source-pdf ./reviewed-no-chart.pdf \
+  --out ./reports/mineru-detection
+```
+
+The output directory must be new or empty. It contains `metrics.json` and `documents.jsonl`.
+An empty candidate manifest is valid and scores all reviewed regions as misses. The reviewed
+manifest can be empty when every evaluated document has zero chart regions. In this case, list
+each reviewed PDF with `--source-pdf`. The report counts these documents and scores MinerU
+proposals as false positives. It does not include true-negative pages in precision or recall.
+
 ## Install
 
 Install the optional PDF renderer:
