@@ -166,6 +166,31 @@ def test_confidence_bootstrap_is_deterministic_and_resamples_source_clusters() -
     assert _confidence_cluster_bootstrap(rows[:2], draws=20)["intervals_95"] is None
 
 
+def test_confidence_bootstrap_excludes_abstentions_with_zero_confidence() -> None:
+    rows = [
+        {
+            "chart_family": family,
+            "source_seed": seed,
+            "source_document_sha256": document_hash,
+            "confidence": 0.0,
+            "correct": False,
+            "abstain": True,
+        }
+        for family, seed, document_hash in (
+            ("bar", 1, "a" * 64),
+            ("bar", 2, "b" * 64),
+            ("line", 1, "c" * 64),
+            ("line", 2, "d" * 64),
+        )
+    ]
+
+    result = _confidence_cluster_bootstrap(rows, draws=20, seed=7)
+
+    assert result["clusters"] == 0
+    assert result["intervals_95"] is None
+    assert "valid confidence" in result["reason"]
+
+
 def test_primary_evaluation_confidence_metric_recomputes_from_saved_scores() -> None:
     path = Path("artifacts/model-eval-report/scored_examples.jsonl")
     if not path.exists():
