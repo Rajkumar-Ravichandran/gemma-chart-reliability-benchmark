@@ -7,7 +7,6 @@ the chart specification contract and Pillow primitives with the primary renderer
 from __future__ import annotations
 
 import math
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +104,21 @@ def render_transfer_chart(spec: dict[str, Any], destination: str | Path) -> None
     xs = [
         left + round((right - left) * (index + 0.5) / count) for index in range(count)
     ]
+    if family == "scatter":
+        try:
+            x_values = [float(label) for label in labels]
+        except ValueError as exc:
+            raise ValueError("scatter labels must be numeric x values") from exc
+        if not all(math.isfinite(value) for value in x_values):
+            raise ValueError("scatter labels must be finite numeric x values")
+        x_min, x_max = min(x_values), max(x_values)
+        if x_min == x_max:
+            xs = [left + (right - left) // 2] * count
+        else:
+            xs = [
+                left + round((right - left) * (value - x_min) / (x_max - x_min))
+                for value in x_values
+            ]
     ys = [round(bottom - (bottom - top) * value / axis_max) for value in plotted]
     if family == "bar":
         bar_width = max(18, min(54, int((right - left) / count * 0.48)))
@@ -117,13 +131,13 @@ def render_transfer_chart(spec: dict[str, Any], destination: str | Path) -> None
                 fill="#8aa9b5",
             )
     elif family == "line":
-        visible = [
-            (x, y)
-            for index, (x, y) in enumerate(zip(xs, ys))
-            if index not in hidden_indices
-        ]
-        for start, end in pairwise(visible):
-            draw.line((*start, *end), fill=secondary, width=4)
+        for index in range(count - 1):
+            if index not in hidden_indices and index + 1 not in hidden_indices:
+                draw.line(
+                    (xs[index], ys[index], xs[index + 1], ys[index + 1]),
+                    fill=secondary,
+                    width=4,
+                )
         for index, (x, y) in enumerate(zip(xs, ys)):
             if index not in hidden_indices:
                 draw.ellipse(
