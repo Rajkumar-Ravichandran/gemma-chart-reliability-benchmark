@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-30
 
+- Added regression coverage for string-subclass response parsing and preservation of invalid raw responses in scored rows.
 - Added an accessible, deterministic SVG scorecard to evaluation reports, with overall rates and accuracy by visual style or answerability condition.
 - Corrected the practice summary's overall decision-score label and clear evidence notes when
   the learner starts the exercise again.
