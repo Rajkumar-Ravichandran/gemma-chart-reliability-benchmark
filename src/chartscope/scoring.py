@@ -22,7 +22,9 @@ from .dataset import (
 CONFIDENCE_CALIBRATION_BINS = 10
 
 
-def _extract_object(text: str) -> dict[str, Any] | None:
+def _extract_object(text: Any) -> dict[str, Any] | None:
+    if not isinstance(text, str):
+        return None
     try:
         value = json.loads(text)
         return value if isinstance(value, dict) else None
@@ -37,7 +39,7 @@ def _extract_object(text: str) -> dict[str, Any] | None:
             return None
 
 
-def _answer_map(raw: str) -> dict[str, dict[str, Any]] | None:
+def _answer_map(raw: Any) -> dict[str, dict[str, Any]] | None:
     parsed = _extract_object(raw)
     if parsed is None or not isinstance(parsed.get("answers"), list):
         return None

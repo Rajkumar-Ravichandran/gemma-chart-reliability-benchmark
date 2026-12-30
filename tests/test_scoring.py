@@ -453,6 +453,27 @@ def test_scoring_treats_missing_confidence_as_invalid(dataset_dir: Path, tmp_pat
     assert all(not row["parse_ok"] for row in own)
 
 
+@pytest.mark.parametrize("invalid_response", [{}, [], None, 7])
+def test_scoring_treats_non_string_raw_response_as_parse_failure(
+    dataset_dir: Path, tmp_path: Path, invalid_response: object
+) -> None:
+    run_dir = tmp_path / "non-string-response"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    records = jsonl(run_dir / "predictions.jsonl")
+    example_id = records[0]["example_id"]
+    records[0]["raw_response"] = invalid_response
+    (run_dir / "predictions.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in records)
+    )
+
+    result = score_run(dataset_dir, run_dir)
+
+    affected = [row for row in result["rows"] if row["example_id"] == example_id]
+    assert affected
+    assert all(not row["parse_ok"] for row in affected)
+    assert all(row["raw_response"] == invalid_response for row in affected)
+
+
 @pytest.mark.parametrize("invalid_confidence", [1.01, -0.01, 10**400])
 def test_scoring_treats_invalid_confidence_as_invalid(
     dataset_dir: Path, tmp_path: Path, invalid_confidence: float
