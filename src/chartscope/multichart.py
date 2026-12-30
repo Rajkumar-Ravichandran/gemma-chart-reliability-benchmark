@@ -41,6 +41,7 @@ QUESTIONS = (
 _LEGACY_MODEL_BACKENDS = {
     "mlx-gemma-4-e4b-it-4bit",
     "magnitude-local-openai-compatible",
+    "local-openai-compatible-vlm",
 }
 
 
@@ -237,11 +238,13 @@ def run_multichart(dataset_dir: str | Path, output_dir: str | Path, split: str =
                             "latency_seconds": time.perf_counter() - start})
     digest = multichart_dataset_sha256(root, split)
     metadata = {"benchmark": "chartscope-multichart", "protocol_version": PROTOCOL_VERSION,
-                "split": split, "backend": backend.name, "model_id": MODEL_ID if backend_name == "mlx" else None,
+                "split": split, "backend": backend.name,
+                "model_id": MODEL_ID if backend_name == "mlx" else getattr(backend, "model_id", None),
                 "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
+                "inference_endpoint": getattr(backend, "api_url", None),
                 "prompt_version": PROMPT_VERSION, "dataset_sha256": digest,
                 "evaluated_example_ids": [r["example_id"] for r in rows],
-                "model_evidence": backend_name in {"mlx", "magnitude"}}
+                "model_evidence": backend_name in {"mlx", "magnitude", "local-vlm"}}
     _write_run_outputs(out, predictions, metadata)
     return metadata
 

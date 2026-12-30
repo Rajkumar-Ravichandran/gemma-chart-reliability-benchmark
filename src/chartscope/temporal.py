@@ -302,6 +302,7 @@ def run_temporal(
         "backend_requested": backend_name,
         "model_id": MODEL_ID if backend_name == "mlx" else getattr(backend, "model_id", None),
         "model_revision": MODEL_REVISION if backend_name == "mlx" else None,
+        "inference_endpoint": getattr(backend, "api_url", None),
         "prompt_version": PROMPT_VERSION,
         "prompt_template_sha256": hashlib.sha256(
             (PROMPT_VERSION + PROMPT_INSTRUCTIONS + "\n" + _FRAME_QUESTION["text"]).encode()
