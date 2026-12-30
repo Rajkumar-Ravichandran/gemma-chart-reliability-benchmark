@@ -232,7 +232,6 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     result = {
         "n": n,
         "charts": len({row["example_id"] for row in rows}),
-        "source_seed_clusters": len({(row["chart_family"], row["source_seed"]) for row in rows}),
         "style_presets": len({row["style_preset"] for row in rows}),
         "parse_rate": len(parsed) / n if n else None,
         "abstention_rate": sum(row["abstain"] for row in parsed) / len(parsed) if parsed else None,
@@ -273,6 +272,10 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     document_hashes = {row["source_document_sha256"] for row in rows if row.get("source_document_sha256")}
     if document_hashes:
         result["source_document_clusters"] = len(document_hashes)
+    else:
+        result["source_seed_clusters"] = len(
+            {(row["chart_family"], row["source_seed"]) for row in rows}
+        )
     unanswerable = [row for row in rows if row.get("answerability") == "unanswerable"]
     if unanswerable:
         answerable = [row for row in rows if row.get("answerability") == "answerable"]
