@@ -23,6 +23,187 @@ def _fmt(value: Any, digits: int = 3) -> str:
     return str(value)
 
 
+def _summary_rate(value: Any) -> tuple[str, float | None]:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+    ):
+        return "n/a", None
+    bounded = min(1.0, max(0.0, float(value)))
+    return f"{bounded:.0%}", bounded
+
+
+def _summary_svg(scored: dict[str, Any]) -> str:
+    """Render an accessible, dependency-free overview of scores and slices."""
+    overall = scored["overall"]
+    metrics = (
+        ("All-answer accuracy", overall.get("accuracy_all")),
+        ("Attempted accuracy", overall.get("accuracy_attempted")),
+        ("Answer coverage", overall.get("coverage")),
+        ("Valid responses", overall.get("parse_rate")),
+    )
+    if scored["run"].get("split") == "answerability":
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in scored.get("rows", []):
+            condition = row.get("answerability_condition")
+            if isinstance(condition, str) and condition:
+                grouped.setdefault(condition, []).append(row)
+        comparison_label = "evidence condition"
+        comparison_rows = [
+            (
+                name,
+                {
+                    "accuracy_all": sum(bool(row["correct"]) for row in values)
+                    / len(values),
+                    "n": len(values),
+                },
+            )
+            for name, values in sorted(grouped.items())
+            if values
+        ]
+    else:
+        slices = scored.get("slices", {}).get("style_preset", {})
+        comparison_label = "visual style"
+        comparison_rows = sorted(slices.items()) if isinstance(slices, dict) else []
+
+    row_count = max(1, len(comparison_rows))
+    height = 306 + row_count * 44
+    interval_summary = overall.get("accuracy_all_cluster_bootstrap") or {}
+    interval = interval_summary.get("accuracy_all_95_ci")
+    if (
+        isinstance(interval, (list, tuple))
+        and len(interval) == 2
+        and all(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+            for value in interval
+        )
+    ):
+        ci_text = (
+            f"95% cluster CI: {_summary_rate(interval[0])[0]} to "
+            f"{_summary_rate(interval[1])[0]}"
+        )
+    else:
+        ci_text = "95% cluster CI: not estimable"
+    parts = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 {height}" '
+            f'width="1000" height="{height}" role="img" '
+            'aria-labelledby="summary-title summary-desc">'
+        ),
+        '<title id="summary-title">ChartScope benchmark summary</title>',
+        (
+            '<desc id="summary-desc">Overall answer accuracy, attempted accuracy, '
+            f'coverage, and response validity, followed by accuracy for each '
+            f'{html.escape(comparison_label, quote=True)}.</desc>'
+        ),
+        f'<rect width="1000" height="{height}" rx="20" fill="#f5f7fb"/>',
+        (
+            '<text x="36" y="48" fill="#172033" font-size="25" font-weight="700" '
+            'font-family="system-ui, sans-serif">Benchmark at a glance</text>'
+        ),
+        (
+            '<text x="36" y="76" fill="#536176" font-size="14" '
+            'font-family="system-ui, sans-serif">'
+            f'{html.escape(str(scored["run"].get("backend", "unknown")), quote=True)}'
+            ' · '
+            f'{html.escape(str(scored["run"].get("split", "unknown")), quote=True)}'
+            ' split</text>'
+        ),
+    ]
+    for index, (x, (label, raw_value)) in enumerate(
+        zip((36, 273, 510, 747), metrics, strict=True)
+    ):
+        display, normalized = _summary_rate(raw_value)
+        parts.extend(
+            [
+                (
+                    f'<rect x="{x}" y="96" width="217" height="116" rx="12" '
+                    'fill="#ffffff" stroke="#dbe2ec"/>'
+                ),
+                (
+                    f'<text x="{x + 16}" y="124" fill="#536176" font-size="13" '
+                    'font-weight="600" font-family="system-ui, sans-serif">'
+                    f'{html.escape(label)}</text>'
+                ),
+                (
+                    f'<text x="{x + 16}" y="160" fill="#172033" font-size="27" '
+                    f'font-weight="700" font-family="system-ui, sans-serif">{display}</text>'
+                ),
+                (
+                    f'<rect x="{x + 16}" y="198" width="185" height="5" '
+                    'rx="2.5" fill="#e7ecf3"/>'
+                ),
+            ]
+        )
+        if index == 0:
+            parts.append(
+                f'<text x="{x + 16}" y="183" fill="#68758a" font-size="10" '
+                f'font-family="system-ui, sans-serif">{ci_text}</text>'
+            )
+        if normalized is not None:
+            parts.append(
+                f'<rect x="{x + 16}" y="198" width="{185 * normalized:.2f}" '
+                'height="5" rx="2.5" fill="#315ce8"/>'
+            )
+
+    parts.extend(
+        [
+            (
+                '<text x="36" y="246" fill="#172033" font-size="17" font-weight="700" '
+                'font-family="system-ui, sans-serif">Accuracy by '
+                f'{html.escape(comparison_label, quote=True)}</text>'
+            ),
+            (
+                '<text x="36" y="268" fill="#68758a" font-size="12" '
+                'font-family="system-ui, sans-serif">Bars show all-answer accuracy, '
+                'including required abstentions.</text>'
+            ),
+        ]
+    )
+    if not comparison_rows:
+        parts.append(
+            '<text x="36" y="285" fill="#536176" font-size="14" '
+            'font-family="system-ui, sans-serif">No comparison results are available.</text>'
+        )
+    for index, (name, values) in enumerate(comparison_rows):
+        y = 286 + index * 44
+        display, normalized = _summary_rate(values.get("accuracy_all"))
+        sample_size = html.escape(str(values.get("n", "—")), quote=True)
+        parts.extend(
+            [
+                (
+                    f'<text x="36" y="{y + 16}" fill="#263349" font-size="13" '
+                    'font-family="system-ui, sans-serif">'
+                    f'{html.escape(str(name), quote=True)}</text>'
+                ),
+                (
+                    f'<text x="172" y="{y + 16}" fill="#68758a" font-size="11" '
+                    'font-family="system-ui, sans-serif">'
+                    f'n={sample_size}</text>'
+                ),
+                (
+                    f'<rect x="235" y="{y}" width="650" height="22" rx="6" '
+                    'fill="#e7ecf3"/>'
+                ),
+                (
+                    f'<text x="905" y="{y + 16}" fill="#263349" font-size="13" '
+                    f'font-weight="600" font-family="system-ui, sans-serif">'
+                    f'{display}</text>'
+                ),
+            ]
+        )
+        if normalized is not None:
+            parts.append(
+                f'<rect x="235" y="{y}" width="{650 * normalized:.2f}" '
+                'height="22" rx="6" fill="#315ce8"/>'
+            )
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
 def _fmt_paired_ci(answerability: dict[str, Any], metric: str) -> str:
     bootstrap = answerability.get("paired_group_bootstrap", {})
     intervals = bootstrap.get("intervals_95") or {}
@@ -95,7 +276,7 @@ def _alt_text_value(value: Any) -> str:
 
 
 def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
-    for name in ("metrics.json", "scored_examples.jsonl", "report.md"):
+    for name in ("metrics.json", "scored_examples.jsonl", "report.md", "summary.svg"):
         target = out / name
         if target.is_symlink():
             raise ValueError(f"report output file must not be a symlink: {name}")
@@ -202,6 +383,8 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         ),
         "",
         "## Overall",
+        "",
+        "![Overall rates and accuracy by comparison group](summary.svg)",
         "",
         "| Measure | Result |",
         "|---|---:|",
@@ -402,6 +585,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     report_path = out / "report.md"
     write_text_atomically(out / "metrics.json", metrics_text)
     write_text_atomically(out / "scored_examples.jsonl", scored_examples_text)
+    write_text_atomically(out / "summary.svg", _summary_svg(scored))
     write_text_atomically(report_path, "\n".join(lines) + "\n")
     return report_path
 
