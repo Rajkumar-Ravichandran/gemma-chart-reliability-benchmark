@@ -6,6 +6,7 @@ import pytest
 from PIL import Image, ImageChops
 
 from chartscope.cli import main
+from chartscope.render_transfer import render_transfer_chart
 from chartscope.scoring import score_run
 from chartscope.template_transfer import (
     BASELINE_STYLE,
@@ -182,3 +183,51 @@ def test_generator_refuses_to_replace_existing_data(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="new or empty"):
         generate_template_transfer_dataset(output)
     assert (output / "keep.txt").read_text() == "keep"
+
+
+def test_transfer_line_keeps_segments_disconnected_at_hidden_points(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import ImageDraw
+
+    segments = []
+    original_line = ImageDraw.ImageDraw.line
+
+    def record_line(draw, xy, *args, **kwargs):
+        if kwargs.get("fill") == "#2c8c83":
+            segments.append(tuple(xy))
+        return original_line(draw, xy, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "line", record_line)
+    render_transfer_chart(
+        {
+            "chart_family": "line",
+            "labels": ["A", "B", "C", "D"],
+            "values": [20, 80, 30, 70],
+            "hidden_indices": [1],
+        },
+        tmp_path / "line.png",
+    )
+    left, right = 184, 860
+    xs = [left + round((right - left) * (index + 0.5) / 4) for index in range(4)]
+    ys = [465 - round(287 * value / 80) for value in (20, 80, 30, 70)]
+    assert segments == [(xs[2], ys[2], xs[3], ys[3])]
+
+
+def test_transfer_scatter_positions_preserve_numeric_x_spacing(tmp_path: Path) -> None:
+    destination = tmp_path / "scatter.png"
+    labels = ["10", "20", "50", "90"]
+    values = [20, 40, 60, 80]
+    render_transfer_chart(
+        {"chart_family": "scatter", "labels": labels, "values": values},
+        destination,
+    )
+    left, right, top, bottom = 184, 860, 178, 465
+    expected_xs = [
+        left + round((right - left) * (float(value) - 10) / 80) for value in labels
+    ]
+    expected_ys = [round(bottom - (bottom - top) * value / 80) for value in values]
+    with Image.open(destination) as image:
+        pixels = image.convert("RGB")
+        for x, y in zip(expected_xs, expected_ys, strict=True):
+            assert pixels.getpixel((x, y)) == (227, 107, 66)

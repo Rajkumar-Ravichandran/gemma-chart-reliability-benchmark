@@ -12,3 +12,5 @@ This file records notable project changes by implementation date.
 - Added a paired renderer-transfer dataset with a separate chart-layout implementation.
 - Added source-chart cluster bootstrap reporting for accuracy changes across renderers.
 - Added a local fixture workflow and documented the limits of the synthetic transfer results.
+- Kept line segments disconnected across hidden points in renderer-transfer charts.
+- Preserved numeric x positions and spacing in renderer-transfer scatter charts.
