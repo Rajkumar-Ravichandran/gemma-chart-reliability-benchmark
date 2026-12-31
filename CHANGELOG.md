@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-31
 
+- Replaced the tiny, duplicate SVG overview in the HTML report with a responsive visual-style accuracy chart. Keep the full SVG summary available as a separate linked artifact.
 - Map MinerU corrected-page chart boxes back to source PDF coordinates with the published page transform. Clip boxes to the source page and reject malformed or singular transforms.
 - Changed HTML report performance tables to labeled metric cards on narrow screens.
 - Plotted scatter charts using numeric x positions, staggered close x labels, and rejected non-finite x values.

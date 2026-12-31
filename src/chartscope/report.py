@@ -391,7 +391,39 @@ def _html_report(
 
     slices = scored.get("slices", {})
     task_table = slice_table("Task performance", "Task performance table", slices.get("task_family"))
-    style_table = slice_table("Visual style performance", "Visual style performance table", slices.get("style_preset"))
+    style_slices = slices.get("style_preset")
+    style_table = slice_table(
+        "Visual style performance", "Visual style performance table", style_slices
+    )
+    style_rows = []
+    if isinstance(style_slices, dict):
+        for name, values in sorted(style_slices.items()):
+            if not isinstance(values, dict):
+                continue
+            value = values.get("accuracy_all")
+            width = (
+                min(max(float(value), 0.0), 1.0) * 100
+                if isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+                else 0.0
+            )
+            style_rows.append(
+                '<li class="accuracy-row">'
+                f'<span class="accuracy-label">{text(name)}</span>'
+                f'<span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" '
+                f'style="width: {width:.2f}%"></span></span>'
+                f'<span class="accuracy-value">{rate(value)}</span>'
+                "</li>"
+            )
+    if style_rows:
+        style_chart = (
+            '<ul class="accuracy-chart" aria-label="Accuracy by visual style">'
+            + "".join(style_rows)
+            + "</ul>"
+        )
+    else:
+        style_chart = '<p class="empty">No visual-style accuracy results are available.</p>'
 
     gallery_cards = []
     for row, _source_image in gallery_rows:
@@ -464,6 +496,12 @@ def _html_report(
     dt {{ color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }}
     dd {{ margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 600; }}
     .ci {{ margin: .85rem 0 0; color: var(--muted); font-size: .92rem; }}
+    .accuracy-chart {{ display: grid; gap: .65rem; margin: 1.2rem 0 0; padding: 0; list-style: none; }}
+    .accuracy-row {{ display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(3rem, 1fr) 3.5rem; gap: .75rem; align-items: center; }}
+    .accuracy-label {{ overflow-wrap: anywhere; font-size: .9rem; font-weight: 650; }}
+    .accuracy-track {{ display: block; height: .7rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }}
+    .accuracy-fill {{ display: block; height: 100%; border-radius: inherit; background: var(--blue); }}
+    .accuracy-value {{ text-align: right; font-size: .9rem; font-variant-numeric: tabular-nums; font-weight: 700; }}
     .table-scroll {{ overflow-x: auto; border: 1px solid var(--line); border-radius: .7rem; }}
     table {{ width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }}
     th, td {{ padding: .7rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }}
@@ -501,7 +539,7 @@ def _html_report(
     <p class="eyebrow">ChartScope · Local benchmark</p>
     <h1>Evaluation report</h1>
     <p class="lede">A concise view of chart-reading results, with the full audit trail and per-example scores available alongside this page.</p>
-    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a></nav>
+    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a></nav>
     {evidence_note}
   </header>
   <main id="main" class="shell">
@@ -509,7 +547,9 @@ def _html_report(
       <h2 id="overview-title" class="section-heading">Overview</h2>
       <div class="metric-grid">{card_html}</div>
       <p class="ci"><strong>95% source-cluster interval for all-answer accuracy:</strong> {text(interval_text)}</p>
-      <figure class="chart"><img src="summary.svg" alt="Benchmark overview with overall rates and accuracy by comparison group"></figure>
+      <h3 class="subheading">Accuracy by visual style</h3>
+      <p class="ci">All-question accuracy, including required abstentions. The full comparison table follows below.</p>
+      {style_chart}
       <h3 class="subheading">Run details</h3>
       <dl class="meta">{metadata_html}</dl>
     </section>
