@@ -371,10 +371,10 @@ def _html_report(
             body.append(
                 "<tr>"
                 f"<th scope=\"row\">{text(name)}</th>"
-                f"<td>{text(metrics.get('n', '—'))}</td>"
-                f"<td>{rate(metrics.get('accuracy_all'))}</td>"
-                f"<td>{rate(metrics.get('coverage'))}</td>"
-                f"<td>{text(_fmt(metrics.get('numeric_mae')))}</td>"
+                f"<td data-label=\"Answers\">{text(metrics.get('n', '—'))}</td>"
+                f"<td data-label=\"Accuracy\">{rate(metrics.get('accuracy_all'))}</td>"
+                f"<td data-label=\"Coverage\">{rate(metrics.get('coverage'))}</td>"
+                f"<td data-label=\"Numeric MAE\">{text(_fmt(metrics.get('numeric_mae')))}</td>"
                 "</tr>"
             )
         if not body:
@@ -482,6 +482,16 @@ def _html_report(
     .empty, .limits {{ color: var(--muted); }}
     footer {{ padding: 1.1rem 0 2rem; color: var(--muted); font-size: .85rem; }}
     @media (max-width: 760px) {{ .metric-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .meta {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .cases {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 600px) {{
+      .table-scroll {{ overflow: visible; border: 0; }}
+      table, tbody {{ display: block; width: 100%; }}
+      thead {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
+      tbody {{ display: grid; gap: .65rem; }}
+      tbody tr {{ display: block; padding: .45rem .75rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }}
+      tbody th {{ display: block; padding: .35rem 0 .55rem; border-bottom: 1px solid var(--line); white-space: normal; }}
+      tbody td {{ display: grid; grid-template-columns: minmax(5.5rem, .8fr) minmax(0, 1.2fr); gap: .75rem; padding: .4rem 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }}
+      tbody td::before {{ content: attr(data-label); color: var(--muted); font-size: .78rem; font-weight: 650; text-align: left; }}
+    }}
     @media (max-width: 420px) {{ .shell {{ width: min(calc(100% - 1rem), 1160px); }} .metric-grid {{ gap: .5rem; }} .metric-card {{ padding: .75rem; }} .meta {{ gap: .5rem; }} .case-copy dl div {{ grid-template-columns: 5rem minmax(0, 1fr); }} }}
   </style>
 </head>

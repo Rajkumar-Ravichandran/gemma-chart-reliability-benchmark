@@ -92,6 +92,21 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert str(dataset_dir) not in metrics
 
 
+def test_html_report_labels_breakdown_cells_for_narrow_layouts(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    report_path = write_report(score_run(dataset_dir, run_dir), tmp_path / "report")
+
+    html_report = (report_path.parent / "report.html").read_text()
+
+    for label in ("Answers", "Accuracy", "Coverage", "Numeric MAE"):
+        assert f'data-label="{label}"' in html_report
+    assert "@media (max-width: 600px)" in html_report
+    assert "tbody td::before" in html_report
+
+
 def test_summary_svg_escapes_untrusted_style_names(dataset_dir: Path, tmp_path: Path) -> None:
     run_dir = tmp_path / "run"
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
