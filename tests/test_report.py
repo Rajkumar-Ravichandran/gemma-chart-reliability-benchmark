@@ -73,7 +73,10 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert root.find("{http://www.w3.org/2000/svg}desc") is not None
     assert "95% cluster CI:" in "".join(root.itertext())
     assert (report_path.parent / "gallery").is_dir()
-    assert 'img src="summary.svg"' in html_report
+    assert 'href="summary.svg">Summary graphic (SVG)</a>' in html_report
+    assert 'aria-label="Accuracy by visual style"' in html_report
+    assert "All-question accuracy, including required abstentions." in html_report
+    assert 'img src="summary.svg"' not in html_report
     assert 'src="gallery/' in html_report
     assert 'href="metrics.json"' in html_report
     assert "No attempted answers to score." in html_report
