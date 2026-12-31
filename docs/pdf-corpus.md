@@ -8,15 +8,17 @@ This workflow does not detect charts or generate answers. A person selects a cro
 
 The optional `mineru-template` command reads local MinerU Middle JSON 2.1 output. It finds
 `chart` and `image` blocks, uses each body bounding box, and converts normalized coordinates to
-PDF page points. It writes a JSONL template beside the source PDF. The template has no questions,
-answers, or chart-family labels. Review each crop and add those labels by hand before you run
-`build`. Candidate extraction does not measure MinerU detection accuracy.
+PDF page points. When MinerU supplies a source transform for an OCR-corrected page, ChartScope
+maps all four crop corners back to source-page coordinates and clips the box to the page. The
+template records whether this transform was applied. It writes a JSONL template beside the source
+PDF. The template has no questions, answers, or chart-family labels. Review each crop and add
+those labels by hand before you run `build`. Candidate extraction does not measure MinerU
+detection accuracy.
 
 ChartScope does not install or run MinerU. Run MinerU separately and export Middle JSON 2.1 with
 its `docvortex_layout` page dimensions. ChartScope reads the local JSON and PDF only. It does not
-send either file to a service. It requires source transforms to be absent for candidate pages.
-Current PDF corpus building also requires unrotated source pages. Check the source document terms
-before you share the manifest, crops, or benchmark data.
+send either file to a service. Current PDF corpus building requires unrotated source pages. Check
+the source document terms before you share the manifest, crops, or benchmark data.
 
 ```sh
 uv run chartscope pdf-corpus mineru-template \

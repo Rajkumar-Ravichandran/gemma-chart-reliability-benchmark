@@ -79,6 +79,12 @@ def _rows(middle: Path, source: Path, manifest: Path) -> list[dict]:
     )
 
 
+def _set_source_transform(middle: Path, matrix: list) -> None:
+    document = json.loads(middle.read_text(encoding="utf-8"))
+    document["extensions"]["mineru_source_transforms"] = {"4": matrix}
+    middle.write_text(json.dumps(document), encoding="utf-8")
+
+
 def test_mineru_template_uses_body_bbox_and_keeps_answers_unannotated(
     tmp_path: Path,
 ) -> None:
@@ -101,6 +107,7 @@ def test_mineru_template_uses_body_bbox_and_keeps_answers_unannotated(
     assert rows[0]["source_pdf"] == "report.pdf"
     assert rows[0]["source_url"] == "https://example.org/report.pdf"
     assert rows[0]["candidate_source"]["block_type"] == "chart"
+    assert rows[0]["candidate_source"]["source_transform_applied"] is False
     assert rows[0]["questions"] == []
     assert rows[0]["answers"] == {}
     assert rows[0]["chart_family"] == ""
@@ -148,9 +155,9 @@ def test_cli_writes_manifest_without_overwriting_existing_file(
         ),
         (
             lambda doc: doc["extensions"].update(
-                mineru_source_transforms={"4": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+                mineru_source_transforms={"4": [[1, 0], [0, 1]]}
             ),
-            "has a source transform",
+            "3 by 3 matrix",
         ),
     ],
 )
@@ -172,6 +179,7 @@ def test_rejects_unsupported_or_incomplete_mineru_contract(
         ([0.2, 0.1, 1.1, 0.7], "inside the normalized page"),
         ([0.2, 0.1, 0.2, 0.7], "inside the normalized page"),
         ([0.2, 0.1, float("nan"), 0.7], "finite numbers"),
+        ([0.2, 0.1, 10**1000, 0.7], "finite numbers"),
     ],
 )
 def test_rejects_invalid_normalized_body_boxes(
@@ -205,6 +213,107 @@ def test_rejects_source_outside_manifest_directory(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="inside the manifest output directory"):
         _rows(middle, elsewhere, tmp_path / "source" / "manifest.jsonl")
+
+
+def test_maps_corrected_page_chart_boxes_back_to_source_coordinates(
+    tmp_path: Path,
+) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    # Source coordinates rotate clockwise into MinerU's corrected-page coordinates.
+    _set_source_transform(middle, [[0, 1, 0], [-1, 0, 1], [0, 0, 1]])
+
+    row = _rows(middle, source, manifest)[0]
+
+    assert row["bbox_points"] == [180.0, 160.0, 540.0, 640.0]
+    assert row["candidate_source"]["source_transform_applied"] is True
+
+
+def test_clips_transformed_chart_boxes_to_the_source_page(tmp_path: Path) -> None:
+    middle, source, manifest = _inputs(
+        tmp_path,
+        blocks=[_block("chart", 2, [0.1, 0.1, 0.3, 0.3])],
+    )
+    # The forward transform moves source-page content 0.2 page widths to the right.
+    _set_source_transform(middle, [[1, 0, 0.2], [0, 1, 0], [0, 0, 1]])
+
+    row = _rows(middle, source, manifest)[0]
+
+    assert row["bbox_points"] == [0.0, 80.0, 60.0, 240.0]
+
+
+def test_maps_projective_boxes_and_clips_them_to_the_source_page(tmp_path: Path) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    # The inverse transform applies perspective and moves part of the crop past the page edge.
+    _set_source_transform(middle, [[1, 0, 0], [0, 1, 0], [0.5, 0, 1]])
+
+    row = _rows(middle, source, manifest)[0]
+
+    assert row["bbox_points"] == [133.333333, 88.888889, 600.0, 800.0]
+
+
+def test_rejects_projective_boxes_that_cross_infinity(tmp_path: Path) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    # This matrix is its own inverse and has a projective pole within the crop.
+    _set_source_transform(middle, [[1, 0, 0], [0, 1, 0], [2, 0, -1]])
+
+    with pytest.raises(ValueError, match="across infinity"):
+        _rows(middle, source, manifest)
+
+
+@pytest.mark.parametrize("key", ["04", "not-a-page"])
+def test_rejects_noncanonical_source_transform_page_keys(
+    tmp_path: Path, key: str
+) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    document = json.loads(middle.read_text(encoding="utf-8"))
+    document["extensions"]["mineru_source_transforms"] = {
+        key: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    }
+    middle.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="canonical page-index strings"):
+        _rows(middle, source, manifest)
+
+
+def test_rejects_singular_or_outside_source_page_transforms(tmp_path: Path) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    _set_source_transform(middle, [[1, 0, 0], [0, 0, 0], [0, 0, 1]])
+    with pytest.raises(ValueError, match="must be invertible"):
+        _rows(middle, source, manifest)
+
+    middle, source, manifest = _inputs(
+        tmp_path / "outside",
+        blocks=[_block("chart", 2, [0.1, 0.1, 0.3, 0.3])],
+    )
+    _set_source_transform(middle, [[1, 0, 0.5], [0, 1, 0], [0, 0, 1]])
+    with pytest.raises(ValueError, match="outside the source page"):
+        _rows(middle, source, manifest)
+
+    middle, source, manifest = _inputs(tmp_path / "missing")
+    document = json.loads(middle.read_text(encoding="utf-8"))
+    document["extensions"]["mineru_source_transforms"] = {
+        "8": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    }
+    middle.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="pages missing from the document"):
+        _rows(middle, source, manifest)
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        [[1, 0, float("nan")], [0, 1, 0], [0, 0, 1]],
+        [[10**1000, 0, 0], [0, 1, 0], [0, 0, 1]],
+    ],
+)
+def test_rejects_unrepresentable_source_transform_values(
+    tmp_path: Path, matrix: list
+) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    _set_source_transform(middle, matrix)
+
+    with pytest.raises(ValueError, match="values must be finite numbers"):
+        _rows(middle, source, manifest)
 
 
 def test_rejects_visual_block_without_exactly_one_body(tmp_path: Path) -> None:
