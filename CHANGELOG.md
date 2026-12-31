@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-31
 
+- Changed HTML report performance tables to labeled metric cards on narrow screens.
 - Plotted scatter charts using numeric x positions, staggered close x labels, and rejected non-finite x values.
 - Kept long rotated scatter labels clear and added checks for generated protocol versions.
 - Advanced affected generated dataset protocol versions so old renderer outputs cannot be mistaken for current benchmark inputs.
