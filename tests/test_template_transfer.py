@@ -11,6 +11,7 @@ from chartscope.scoring import score_run
 from chartscope.template_transfer import (
     BASELINE_STYLE,
     BOOTSTRAP_DRAWS,
+    PROTOCOL_VERSION,
     TRANSFER_STYLE,
     generate_template_transfer_dataset,
     summarize_renderer_transfer,
@@ -37,6 +38,7 @@ def test_generator_writes_complete_paired_set_without_model_input_leakage(
         for line in (transfer_data / "gold/eval.jsonl").read_text().splitlines()
     ]
     assert protocol["dataset_type"] == "chartscope_renderer_transfer_v1"
+    assert protocol["protocol_version"] == PROTOCOL_VERSION
     assert protocol["examples"] == 120
     assert protocol["source_clusters"] == 60
     assert len(inputs) == len(gold) == 120

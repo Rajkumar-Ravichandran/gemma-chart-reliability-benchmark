@@ -26,6 +26,7 @@ from .render import render_chart
 from .render_transfer import RENDERER_ID, render_transfer_chart
 
 DATASET_TYPE = "chartscope_renderer_transfer_v1"
+PROTOCOL_VERSION = "1.1"
 BASELINE_STYLE = "primary_reference"
 TRANSFER_STYLE = "independent_layout"
 BOOTSTRAP_DRAWS = 4000
@@ -97,7 +98,7 @@ def generate_template_transfer_dataset(output_dir: str | Path) -> dict[str, Any]
     manifest = {
         "dataset_type": DATASET_TYPE,
         "schema_version": 1,
-        "protocol_version": "1.0",
+        "protocol_version": PROTOCOL_VERSION,
         "renderer_transfer_question": (
             "Does accuracy change when the same chart data is drawn by an independent layout implementation?"
         ),
@@ -140,7 +141,7 @@ def validate_template_transfer_dataset(
     ):
         raise ValueError("unsupported renderer-transfer dataset type or schema")
     if (
-        protocol.get("protocol_version") != "1.0"
+        protocol.get("protocol_version") != PROTOCOL_VERSION
         or protocol.get("chart_families") != list(CHART_FAMILIES)
         or protocol.get("source_seeds") != list(TEST_SEEDS)
         or protocol.get("source_clusters") != len(CHART_FAMILIES) * len(TEST_SEEDS)

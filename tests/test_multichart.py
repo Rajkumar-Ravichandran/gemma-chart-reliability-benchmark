@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from chartscope.multichart import (
+    PROTOCOL_VERSION,
     _model_evidence,
     generate_multichart_dataset,
     run_multichart,
@@ -19,6 +20,7 @@ from chartscope.multichart import (
 def multichart_data(tmp_path: Path) -> Path:
     root = tmp_path / "data"
     manifest = generate_multichart_dataset(root)
+    assert manifest["protocol_version"] == PROTOCOL_VERSION
     assert manifest["eval_examples"] == 540
     return root
 

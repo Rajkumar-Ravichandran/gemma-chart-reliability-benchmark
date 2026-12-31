@@ -104,7 +104,7 @@ def test_seeded_generation_has_identical_png_bytes(tmp_path: Path) -> None:
         assert (first / relative).read_bytes() == (second / relative).read_bytes()
     assert (first / "inputs/eval.jsonl").read_bytes() == (second / "inputs/eval.jsonl").read_bytes()
     assert (first / "inputs/robustness.jsonl").read_bytes() == (second / "inputs/robustness.jsonl").read_bytes()
-    assert json.loads((first / "protocol.json").read_text())["protocol_version"] == "1.3"
+    assert json.loads((first / "protocol.json").read_text())["protocol_version"] == "1.4"
 
 
 def test_dataset_image_path_must_resolve_inside_dataset_root(tmp_path: Path) -> None:

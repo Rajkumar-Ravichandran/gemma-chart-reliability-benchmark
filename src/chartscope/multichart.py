@@ -29,7 +29,7 @@ from .inference import (
 from .render import HEIGHT, WIDTH, render_chart
 from .scoring import _answer_map
 
-PROTOCOL_VERSION = "chartscope-multichart-1.0"
+PROTOCOL_VERSION = "chartscope-multichart-1.1"
 DEV_SEEDS = tuple(range(300, 310))
 EVAL_SEEDS = tuple(range(400, 430))
 DEV_STYLES = ("dev_clean",)

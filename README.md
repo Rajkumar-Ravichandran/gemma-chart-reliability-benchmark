@@ -168,6 +168,8 @@ The dataset has bar, line, and numeric-x scatter charts. Each chart receives fou
 
 Protocol 1.3 expands the answerability split to 30 independent source groups across bar, line, and scatter charts. Each group has an intact chart, a target-missing chart, and an irrelevant-removal control. Each chart asks for the maximum value, its position, and the maximum-minus-minimum range. For each target-missing chart, the gold data changes the hidden maximum to a value below the runner-up. This changes all three answers while preserving every visible pixel. The validator checks the pixel-identical witness, matching non-target values, complete question coverage, and answer changes. Counterfactual answers stay in gold files and are not sent to the model. The 90 chart inputs contain 270 scored question decisions. Bootstrap samples keep all questions and conditions from each source group together.
 
+Protocol 1.4 maps scatter points to their numeric x values and staggers close x labels so the renderer preserves both position and legibility. The main, answerability, multi-chart, and renderer-transfer dataset manifests use new protocol versions because their rendered inputs can change. Existing protocol 1.3 evaluation artifacts remain historical results.
+
 Build a self-contained answerability practice page after generating the dataset:
 
 ```bash
