@@ -15,6 +15,15 @@ MIDDLE_SCHEMA_VERSION = "2.1"
 VISUAL_BODY_TYPES = {"chart": "chart_body", "image": "image_body"}
 
 
+def _finite_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _mapping(value: Any, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise TypeError(f"MinerU {label} must be an object")
@@ -32,9 +41,7 @@ def _page_dimensions(value: Any, page_index: int) -> tuple[float, float]:
     width = page.get("width_pt")
     height = page.get("height_pt")
     if any(
-        isinstance(item, bool)
-        or not isinstance(item, (int, float))
-        or not math.isfinite(item)
+        not _finite_number(item)
         or item <= 0
         for item in (width, height)
     ):
@@ -48,9 +55,7 @@ def _normalized_bbox(value: Any, label: str) -> tuple[float, float, float, float
     if not isinstance(value, list) or len(value) != 4:
         raise ValueError(f"MinerU {label} bbox must contain four normalized values")
     if any(
-        isinstance(item, bool)
-        or not isinstance(item, (int, float))
-        or not math.isfinite(item)
+        not _finite_number(item)
         for item in value
     ):
         raise ValueError(f"MinerU {label} bbox values must be finite numbers")
@@ -58,6 +63,75 @@ def _normalized_bbox(value: Any, label: str) -> tuple[float, float, float, float
     if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
         raise ValueError(f"MinerU {label} bbox must be inside the normalized page")
     return x0, y0, x1, y1
+
+
+def _inverse_source_transform(value: Any, page_index: int) -> tuple[tuple[float, ...], ...]:
+    label = f"MinerU source transform for page {page_index}"
+    if not isinstance(value, list) or len(value) != 3:
+        raise ValueError(f"{label} must be a 3 by 3 matrix")
+    matrix: list[tuple[float, float, float]] = []
+    for row in value:
+        if not isinstance(row, list) or len(row) != 3:
+            raise ValueError(f"{label} must be a 3 by 3 matrix")
+        if any(
+            not _finite_number(item)
+            for item in row
+        ):
+            raise ValueError(f"{label} values must be finite numbers")
+        matrix.append(tuple(float(item) for item in row))
+
+    a, b, c = matrix[0]
+    d, e, f = matrix[1]
+    g, h, i = matrix[2]
+    determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    if not math.isfinite(determinant) or determinant == 0:
+        raise ValueError(f"{label} must be invertible")
+    inverse = (
+        ((e * i - f * h) / determinant, (c * h - b * i) / determinant, (b * f - c * e) / determinant),
+        ((f * g - d * i) / determinant, (a * i - c * g) / determinant, (c * d - a * f) / determinant),
+        ((d * h - e * g) / determinant, (b * g - a * h) / determinant, (a * e - b * d) / determinant),
+    )
+    if any(not math.isfinite(item) for row in inverse for item in row):
+        raise ValueError(f"{label} inverse must contain finite numbers")
+    return inverse
+
+
+def _source_bbox(
+    bbox: tuple[float, float, float, float],
+    inverse: tuple[tuple[float, ...], ...],
+    page_index: int,
+) -> tuple[float, float, float, float]:
+    x0, y0, x1, y1 = bbox
+    projected: list[tuple[float, float]] = []
+    homogeneous_w: list[float] = []
+    for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+        u = inverse[0][0] * x + inverse[0][1] * y + inverse[0][2]
+        v = inverse[1][0] * x + inverse[1][1] * y + inverse[1][2]
+        w = inverse[2][0] * x + inverse[2][1] * y + inverse[2][2]
+        if not all(math.isfinite(item) for item in (u, v, w)) or abs(w) <= 1e-15:
+            raise ValueError(
+                f"MinerU source transform for page {page_index} maps a crop corner to infinity"
+            )
+        point = (u / w, v / w)
+        if not all(math.isfinite(item) for item in point):
+            raise ValueError(
+                f"MinerU source transform for page {page_index} maps a crop corner outside finite coordinates"
+            )
+        projected.append(point)
+        homogeneous_w.append(w)
+    if min(homogeneous_w) < 0 < max(homogeneous_w):
+        raise ValueError(
+            f"MinerU source transform for page {page_index} maps the crop across infinity"
+        )
+    source_x0 = max(0.0, min(point[0] for point in projected))
+    source_y0 = max(0.0, min(point[1] for point in projected))
+    source_x1 = min(1.0, max(point[0] for point in projected))
+    source_y1 = min(1.0, max(point[1] for point in projected))
+    if not (source_x0 < source_x1 and source_y0 < source_y1):
+        raise ValueError(
+            f"MinerU source transform for page {page_index} maps the crop outside the source page"
+        )
+    return source_x0, source_y0, source_x1, source_y1
 
 
 def _candidate_bbox_points(block: dict[str, Any], page_index: int) -> list[float]:
@@ -92,8 +166,9 @@ def mineru_candidate_rows(
 ) -> list[dict[str, Any]]:
     """Return incomplete, human-reviewable manifest rows from MinerU output.
 
-    Only MinerU Middle JSON 2.1 is accepted. The importer uses normalized body boxes and
-    MinerU's source-page dimensions. It does not create questions, answers, or chart labels.
+    Only MinerU Middle JSON 2.1 is accepted. The importer uses normalized body boxes,
+    maps corrected-page boxes back to the source page when a source transform is present,
+    and uses MinerU's source-page dimensions. It does not create questions, answers, or chart labels.
     """
     if split not in {"dev", "eval"}:
         raise ValueError("split must be dev or eval")
@@ -123,6 +198,10 @@ def mineru_candidate_rows(
     source_transforms = extensions.get("mineru_source_transforms", {})
     if source_transforms is not None and not isinstance(source_transforms, dict):
         raise ValueError("MinerU source transforms must be an object")
+    source_transforms = source_transforms or {}
+    for key in source_transforms:
+        if not isinstance(key, str) or not key.isdecimal() or str(int(key)) != key:
+            raise ValueError("MinerU source transform keys must be canonical page-index strings")
     layout = _mapping(extensions.get("docvortex_layout"), "docvortex_layout")
     if type(layout.get("version")) is not int or layout["version"] != 1:
         raise ValueError("MinerU docvortex_layout version 1 is required")
@@ -174,15 +253,24 @@ def mineru_candidate_rows(
         ]
         if visual_blocks and page_index not in dimensions:
             raise ValueError(f"MinerU layout has no dimensions for page {page_index}")
-        if visual_blocks and str(page_index) in source_transforms:
-            raise ValueError(
-                f"MinerU page {page_index} has a source transform; correct or reparse it before importing"
-            )
+        transform_key = str(page_index)
+        transform = source_transforms.get(transform_key)
+        inverse_transform = (
+            _inverse_source_transform(transform, page_index)
+            if visual_blocks and transform_key in source_transforms
+            else None
+        )
         width_pt, height_pt = dimensions.get(page_index, (0.0, 0.0))
         for block in visual_blocks:
             index = _page_number(block.get("index"), "block index")
             block_type = block["type"]
-            bbox = _candidate_bbox_points(block, page_index)
+            normalized_bbox = _normalized_bbox(
+                _candidate_bbox_points(block, page_index),
+                f"{block_type} body on page {page_index}",
+            )
+            if inverse_transform is not None:
+                normalized_bbox = _source_bbox(normalized_bbox, inverse_transform, page_index)
+            bbox = normalized_bbox
             x0, y0, x1, y1 = bbox
             points = [
                 round(x0 * width_pt, 6),
@@ -213,9 +301,13 @@ def mineru_candidate_rows(
                         "schema_version": MIDDLE_SCHEMA_VERSION,
                         "block_type": block_type,
                         "block_index": index,
+                        "source_transform_applied": inverse_transform is not None,
                     },
                 }
             )
+    unknown_transform_pages = set(source_transforms) - {str(index) for index in seen_pages}
+    if unknown_transform_pages:
+        raise ValueError("MinerU source transforms reference pages missing from the document")
     if not rows:
         raise ValueError("MinerU input contains no chart or image blocks")
     return rows
