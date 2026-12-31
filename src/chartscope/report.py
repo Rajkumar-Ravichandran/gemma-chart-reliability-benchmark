@@ -276,7 +276,13 @@ def _alt_text_value(value: Any) -> str:
 
 
 def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
-    for name in ("metrics.json", "scored_examples.jsonl", "report.md", "summary.svg"):
+    for name in (
+        "metrics.json",
+        "scored_examples.jsonl",
+        "report.md",
+        "report.html",
+        "summary.svg",
+    ):
         target = out / name
         if target.is_symlink():
             raise ValueError(f"report output file must not be a symlink: {name}")
@@ -294,6 +300,228 @@ def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
     if any(not child.is_file() and not child.is_symlink() for child in existing_entries):
         raise ValueError("report gallery contains a non-file entry")
     return gallery_dir, existing_entries
+
+
+def _html_report(
+    scored: dict[str, Any],
+    gallery_rows: list[tuple[dict[str, Any], Path]],
+    gold_by_id: dict[str, dict[str, Any]],
+) -> str:
+    """Render a responsive, offline HTML overview with no script or remote assets."""
+    run = scored["run"]
+    overall = scored["overall"]
+
+    def text(value: Any) -> str:
+        return html.escape("not available" if value is None else str(value), quote=True)
+
+    def rate(value: Any) -> str:
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            return "—"
+        return f"{value:.1%}"
+
+    interval_result = overall.get("accuracy_all_cluster_bootstrap") or {}
+    interval = interval_result.get("accuracy_all_95_ci")
+    if isinstance(interval, (list, tuple)) and len(interval) == 2:
+        interval_text = f"{_fmt(interval[0])} to {_fmt(interval[1])}"
+    else:
+        interval_text = f"Not estimable: {interval_result.get('reason', 'insufficient independent clusters')}"
+
+    backend = str(run.get("backend", "unknown"))
+    if backend == "fixture-abstaining":
+        evidence_note = (
+            '<aside class="notice" role="note"><strong>Pipeline fixture.</strong> '
+            "These results check report generation. They are not evidence about Gemma 4.</aside>"
+        )
+    elif backend == "source-data-oracle-upper-bound":
+        evidence_note = (
+            '<aside class="notice" role="note"><strong>Oracle upper bound.</strong> '
+            "This control reads source data. It is not model evidence and is not comparable to image-only inference.</aside>"
+        )
+    else:
+        evidence_note = ""
+
+    cards = (
+        ("All-answer accuracy", overall.get("accuracy_all"), "Includes required abstentions."),
+        ("Attempted accuracy", overall.get("accuracy_attempted"), "Correct answers among attempted answers."),
+        ("Answer coverage", overall.get("coverage"), "Share of questions with an answer."),
+        ("Valid responses", overall.get("parse_rate"), "Share that passed response parsing."),
+    )
+    card_html_parts = []
+    for label, value, description in cards:
+        if label == "Attempted accuracy" and rate(value) == "—":
+            description = "No attempted answers to score."
+        card_html_parts.append(
+            '<article class="metric-card">'
+            f'<h3>{text(label)}</h3><p class="metric">{rate(value)}</p>'
+            f"<p>{text(description)}</p></article>"
+        )
+    card_html = "\n".join(card_html_parts)
+
+    def slice_table(title: str, heading: str, values: Any) -> str:
+        if not isinstance(values, dict) or not values:
+            return ""
+        body = []
+        for name, metrics in sorted(values.items()):
+            if not isinstance(metrics, dict):
+                continue
+            body.append(
+                "<tr>"
+                f"<th scope=\"row\">{text(name)}</th>"
+                f"<td>{text(metrics.get('n', '—'))}</td>"
+                f"<td>{rate(metrics.get('accuracy_all'))}</td>"
+                f"<td>{rate(metrics.get('coverage'))}</td>"
+                f"<td>{text(_fmt(metrics.get('numeric_mae')))}</td>"
+                "</tr>"
+            )
+        if not body:
+            return ""
+        return (
+            f"<section class=\"report-section\"><h3>{text(title)}</h3>"
+            f"<div class=\"table-scroll\" role=\"region\" aria-label=\"{text(heading)}\" tabindex=\"0\">"
+            "<table><thead><tr><th scope=\"col\">Group</th><th scope=\"col\">Answers</th>"
+            "<th scope=\"col\">Accuracy</th><th scope=\"col\">Coverage</th>"
+            "<th scope=\"col\">Numeric MAE</th></tr></thead><tbody>"
+            + "".join(body)
+            + "</tbody></table></div></section>"
+        )
+
+    slices = scored.get("slices", {})
+    task_table = slice_table("Task performance", "Task performance table", slices.get("task_family"))
+    style_table = slice_table("Visual style performance", "Visual style performance table", slices.get("style_preset"))
+
+    gallery_cards = []
+    for row, _source_image in gallery_rows:
+        filename = _gallery_filename(row["example_id"])
+        # The chart alt text describes visible values when the gold specification is available.
+        chart_spec = gold_by_id.get(row["example_id"], {}).get("chart_spec")
+        alt_text = html.unescape(_chart_alt_text(row, chart_spec))
+        decision = "Correct" if row.get("correct") else "Incorrect"
+        gallery_cards.append(
+            '<article class="case-card">'
+            f'<img src="gallery/{text(filename)}" alt="{text(alt_text)}" loading="lazy">'
+            f"<div class=\"case-copy\"><p class=\"case-tag\">{text(row.get('task_family'))} · "
+            f"{text(row.get('chart_family'))} · {decision}</p>"
+            f"<h3>{text(row.get('question'))}</h3>"
+            f"<dl><div><dt>Expected</dt><dd>{text(row.get('expected_answer', row.get('gold')))}</dd></div>"
+            f"<div><dt>Predicted</dt><dd>{text(row.get('prediction'))}</dd></div>"
+            f"<div><dt>Confidence</dt><dd>{text(row.get('confidence'))}</dd></div></dl></div></article>"
+        )
+    gallery_html = "\n".join(gallery_cards) or '<p class="empty">No examples are available.</p>'
+
+    model = run.get("model_id") or "No model (fixture backend)"
+    metadata = (
+        ("Backend", backend),
+        ("Control", run.get("control", "unknown")),
+        ("Split", run.get("split", "unknown")),
+        ("Charts", overall.get("charts", "—")),
+        ("Answers", overall.get("n", "—")),
+        ("Model", model),
+    )
+    metadata_html = "\n".join(
+        f"<div><dt>{text(label)}</dt><dd>{text(value)}</dd></div>"
+        for label, value in metadata
+    )
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="color-scheme" content="light">
+  <title>ChartScope evaluation report</title>
+  <style>
+    :root {{ color-scheme: light; --ink: #172033; --muted: #536176; --line: #dbe2ec; --paper: #ffffff; --wash: #f5f7fb; --blue: #315ce8; --blue-soft: #eaf0ff; --amber: #fff5dc; --amber-line: #e9c565; }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; color: var(--ink); background: var(--wash); font: 16px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
+    a {{ color: #2149c8; text-underline-offset: .18em; }}
+    a:focus-visible, [tabindex="0"]:focus-visible {{ outline: 3px solid #123ba9; outline-offset: 3px; }}
+    .skip-link {{ position: absolute; left: 1rem; top: -5rem; z-index: 2; padding: .65rem 1rem; background: white; border: 2px solid var(--blue); border-radius: .5rem; }}
+    .skip-link:focus {{ top: 1rem; }}
+    .shell {{ width: min(1160px, calc(100% - 2rem)); margin: 0 auto; }}
+    header {{ padding: 2.4rem 0 1.5rem; }}
+    .eyebrow {{ margin: 0 0 .4rem; color: var(--blue); font-size: .76rem; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }}
+    h1 {{ margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08; letter-spacing: -.04em; }}
+    .lede {{ max-width: 68ch; margin: .8rem 0 1.1rem; color: var(--muted); }}
+    .links {{ display: flex; flex-wrap: wrap; gap: .6rem 1.1rem; font-size: .92rem; }}
+    main {{ padding-bottom: 4rem; }}
+    .panel {{ margin: 1rem 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); box-shadow: 0 4px 16px rgb(23 32 51 / 4%); }}
+    .notice {{ margin: 1rem 0; padding: .9rem 1rem; border: 1px solid var(--amber-line); border-radius: .7rem; background: var(--amber); color: #3b2d0b; }}
+    .metric-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }}
+    .metric-card {{ min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; }}
+    .metric-card h3 {{ margin: 0; color: var(--muted); font-size: .83rem; font-weight: 650; }}
+    .metric-card .metric {{ margin: .25rem 0; color: var(--blue); font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 750; letter-spacing: -.04em; }}
+    .metric-card p:last-child {{ margin: .25rem 0 0; color: var(--muted); font-size: .83rem; }}
+    .chart {{ margin: 1.2rem 0 0; padding: .5rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }}
+    .chart img {{ display: block; width: 100%; height: auto; }}
+    .section-heading {{ margin: 0 0 1rem; font-size: clamp(1.25rem, 3vw, 1.65rem); letter-spacing: -.025em; }}
+    .subheading {{ margin: 1.3rem 0 .6rem; font-size: 1.05rem; }}
+    .meta {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 1.2rem 0 0; }}
+    .meta div {{ padding: .75rem .9rem; border-radius: .7rem; background: var(--wash); min-width: 0; }}
+    dt {{ color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }}
+    dd {{ margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 600; }}
+    .ci {{ margin: .85rem 0 0; color: var(--muted); font-size: .92rem; }}
+    .table-scroll {{ overflow-x: auto; border: 1px solid var(--line); border-radius: .7rem; }}
+    table {{ width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }}
+    th, td {{ padding: .7rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }}
+    tbody tr:last-child th, tbody tr:last-child td {{ border-bottom: 0; }}
+    thead th {{ background: var(--wash); color: var(--muted); font-size: .78rem; }}
+    tbody th {{ font-weight: 650; }}
+    .cases {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }}
+    .case-card {{ min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }}
+    .case-card img {{ display: block; width: 100%; max-height: 360px; object-fit: contain; background: #f8f9fb; }}
+    .case-copy {{ padding: 1rem; }}
+    .case-tag {{ margin: 0 0 .35rem; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }}
+    .case-copy h3 {{ margin: 0 0 .8rem; overflow-wrap: anywhere; font-size: 1rem; }}
+    .case-copy dl {{ display: grid; gap: .55rem; margin: 0; }}
+    .case-copy dl div {{ display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .6rem; }}
+    .case-copy dd {{ font-weight: 500; }}
+    .empty, .limits {{ color: var(--muted); }}
+    footer {{ padding: 1.1rem 0 2rem; color: var(--muted); font-size: .85rem; }}
+    @media (max-width: 760px) {{ .metric-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .meta {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .cases {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 420px) {{ .shell {{ width: min(calc(100% - 1rem), 1160px); }} .metric-grid {{ gap: .5rem; }} .metric-card {{ padding: .75rem; }} .meta {{ gap: .5rem; }} .case-copy dl div {{ grid-template-columns: 5rem minmax(0, 1fr); }} }}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to report</a>
+  <header class="shell">
+    <p class="eyebrow">ChartScope · Local benchmark</p>
+    <h1>Evaluation report</h1>
+    <p class="lede">A concise view of chart-reading results, with the full audit trail and per-example scores available alongside this page.</p>
+    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a></nav>
+    {evidence_note}
+  </header>
+  <main id="main" class="shell">
+    <section class="panel" aria-labelledby="overview-title">
+      <h2 id="overview-title" class="section-heading">Overview</h2>
+      <div class="metric-grid">{card_html}</div>
+      <p class="ci"><strong>95% source-cluster interval for all-answer accuracy:</strong> {text(interval_text)}</p>
+      <figure class="chart"><img src="summary.svg" alt="Benchmark overview with overall rates and accuracy by comparison group"></figure>
+      <h3 class="subheading">Run details</h3>
+      <dl class="meta">{metadata_html}</dl>
+    </section>
+    <section class="panel" aria-labelledby="breakdown-title">
+      <h2 id="breakdown-title" class="section-heading">Performance breakdown</h2>
+      {task_table}
+      {style_table}
+    </section>
+    <section class="panel" aria-labelledby="examples-title">
+      <h2 id="examples-title" class="section-heading">Example answers</h2>
+      <p class="lede">The gallery contains a deterministic sample of correct and incorrect answers. Use the Markdown report for full metric definitions and interpretation limits.</p>
+      <div class="cases">{gallery_html}</div>
+    </section>
+    <section class="panel" aria-labelledby="limits-title">
+      <h2 id="limits-title" class="section-heading">Interpretation</h2>
+      <p class="limits">This benchmark measures its declared chart families, tasks, visual styles, and evaluation split. It does not establish performance on all real-world charts. Confidence and bootstrap intervals have the limits stated in the full report.</p>
+    </section>
+  </main>
+  <footer class="shell">Generated locally by ChartScope. This page makes no network requests.</footer>
+</body>
+</html>
+'''
 
 
 def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
@@ -587,5 +815,6 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     write_text_atomically(out / "scored_examples.jsonl", scored_examples_text)
     write_text_atomically(out / "summary.svg", _summary_svg(scored))
     write_text_atomically(report_path, "\n".join(lines) + "\n")
+    write_text_atomically(out / "report.html", _html_report(scored, gallery_rows, gold_by_id))
     return report_path
 

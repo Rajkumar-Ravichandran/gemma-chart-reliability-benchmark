@@ -31,10 +31,14 @@ def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypa
 
     output = tmp_path / "artifacts" / "offline-demo" / "report-fixture"
     assert (output / "report.md").is_file()
+    assert (output / "report.html").is_file()
     assert (output / "metrics.json").is_file()
     assert (output / "summary.svg").is_file()
     assert (output / "gallery").is_dir()
-    assert "Fixture results are pipeline checks" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Fixture results are pipeline checks" in output
+    assert "Offline fixture HTML report:" in output
+    assert "report-fixture/report.html" in output
 
 
 def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_path: Path) -> None:
@@ -42,6 +46,9 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
     report_path = write_report(score_run(dataset_dir, run_dir), tmp_path / "report")
     report = report_path.read_text()
+    html_report_path = report_path.parent / "report.html"
+    assert html_report_path.is_file()
+    html_report = html_report_path.read_text()
     assert "Numeric RMSE" in report
     assert "Numeric bias (prediction minus gold; positive means overestimation)" in report
     assert "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions." in report
@@ -66,6 +73,12 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert root.find("{http://www.w3.org/2000/svg}desc") is not None
     assert "95% cluster CI:" in "".join(root.itertext())
     assert (report_path.parent / "gallery").is_dir()
+    assert 'img src="summary.svg"' in html_report
+    assert 'src="gallery/' in html_report
+    assert 'href="metrics.json"' in html_report
+    assert "No attempted answers to score." in html_report
+    assert "<script" not in html_report.lower()
+    assert "http://" not in html_report and "https://" not in html_report
     gallery_alts = [
         line.split("](", 1)[0][2:]
         for line in report.splitlines()
@@ -93,6 +106,33 @@ def test_summary_svg_escapes_untrusted_style_names(dataset_dir: Path, tmp_path: 
     root = ET.parse(report_path.parent / "summary.svg").getroot()
     assert root.find(".//{http://www.w3.org/2000/svg}script") is None
     assert style_name in "".join(root.itertext())
+
+
+def test_html_report_escapes_untrusted_labels_and_questions(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    style_name = "<script>alert(1)</script>"
+    question = '<img src=x onerror="alert(1)">'
+    scored["slices"]["style_preset"][style_name] = {
+        "accuracy_all": 0.5,
+        "coverage": 0.75,
+        "n": 8,
+        "numeric_mae": None,
+    }
+    scored["rows"][0]["question"] = question
+
+    report_path = write_report(scored, tmp_path / "report")
+    html_report = (report_path.parent / "report.html").read_text()
+
+    assert "<script>alert(1)</script>" not in html_report
+    assert "<img src=x onerror=\"alert(1)\">" not in html_report
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_report
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in html_report
+    assert "Content-Security-Policy" in html_report
+    assert "default-src 'none'" in html_report
 
 
 def test_rerunning_report_removes_stale_gallery_images(
@@ -180,7 +220,13 @@ def test_report_preflights_gallery_before_removing_existing_images(
     existing_image.write_bytes(b"keep")
     existing_outputs = {
         name: report_dir / name
-        for name in ("metrics.json", "scored_examples.jsonl", "report.md", "summary.svg")
+        for name in (
+            "metrics.json",
+            "scored_examples.jsonl",
+            "report.md",
+            "report.html",
+            "summary.svg",
+        )
     }
     for path in existing_outputs.values():
         path.write_text(f"keep {path.name}")
@@ -223,7 +269,8 @@ def test_report_preserves_existing_outputs_when_source_gallery_image_is_missing(
 
 
 @pytest.mark.parametrize(
-    "name", ["metrics.json", "scored_examples.jsonl", "report.md", "summary.svg"]
+    "name",
+    ["metrics.json", "scored_examples.jsonl", "report.md", "report.html", "summary.svg"],
 )
 def test_report_refuses_symlinked_output_files_before_writing(
     dataset_dir: Path, tmp_path: Path, name: str
