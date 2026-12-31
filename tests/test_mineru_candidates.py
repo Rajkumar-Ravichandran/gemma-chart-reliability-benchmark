@@ -107,10 +107,67 @@ def test_mineru_template_uses_body_bbox_and_keeps_answers_unannotated(
     assert rows[0]["source_pdf"] == "report.pdf"
     assert rows[0]["source_url"] == "https://example.org/report.pdf"
     assert rows[0]["candidate_source"]["block_type"] == "chart"
+    assert rows[0]["candidate_source"]["crop_extent"] == "body"
     assert rows[0]["candidate_source"]["source_transform_applied"] is False
     assert rows[0]["questions"] == []
     assert rows[0]["answers"] == {}
     assert rows[0]["chart_family"] == ""
+
+
+def test_group_extent_includes_positioned_caption_and_footnote(tmp_path: Path) -> None:
+    block = {
+        "type": "chart",
+        "index": 2,
+        "bbox": [0.1, 0.1, 0.9, 0.9],
+        "content": [
+            {"type": "chart_caption", "bbox": [0.1, 0.1, 0.9, 0.15]},
+            {"type": "chart_body", "bbox": [0.2, 0.2, 0.8, 0.7]},
+            {"type": "chart_footnote", "bbox": [0.3, 0.75, 0.7, 0.9]},
+        ],
+    }
+    middle, source, manifest = _inputs(tmp_path, blocks=[block])
+
+    row = mineru_candidate_rows(
+        middle,
+        source,
+        manifest,
+        split="eval",
+        license_name="CC BY 4.0",
+        redistribution_status="allowed",
+        crop_extent="group",
+    )[0]
+
+    assert row["bbox_points"] == [60.0, 80.0, 540.0, 720.0]
+    assert row["candidate_source"]["crop_extent"] == "group"
+
+
+def test_group_extent_maps_each_positioned_child_back_to_source_page(
+    tmp_path: Path,
+) -> None:
+    block = {
+        "type": "chart",
+        "index": 2,
+        "bbox": [0.1, 0.1, 0.8, 0.9],
+        "content": [
+            {"type": "chart_body", "bbox": [0.2, 0.1, 0.8, 0.7]},
+            {"type": "chart_caption", "bbox": [0.1, 0.8, 0.4, 0.9]},
+        ],
+    }
+    middle, source, manifest = _inputs(tmp_path, blocks=[block])
+    _set_source_transform(middle, [[0, 1, 0], [-1, 0, 1], [0, 0, 1]])
+
+    row = mineru_candidate_rows(
+        middle,
+        source,
+        manifest,
+        split="eval",
+        license_name="CC BY 4.0",
+        redistribution_status="allowed",
+        crop_extent="group",
+    )[0]
+
+    assert row["bbox_points"] == [60.0, 80.0, 540.0, 640.0]
+    assert row["candidate_source"]["source_transform_applied"] is True
 
 
 def test_cli_writes_manifest_without_overwriting_existing_file(
@@ -128,6 +185,8 @@ def test_cli_writes_manifest_without_overwriting_existing_file(
         str(manifest),
         "--split",
         "dev",
+        "--crop-extent",
+        "group",
         "--license",
         "unknown",
         "--redistribution-status",
@@ -139,6 +198,7 @@ def test_cli_writes_manifest_without_overwriting_existing_file(
     assert output["candidate_count"] == 1
     row = json.loads(manifest.read_text(encoding="utf-8"))
     assert row["split"] == "dev"
+    assert row["candidate_source"]["crop_extent"] == "group"
     assert row["questions"] == []
     assert main(args) == 2
     assert "File exists" in capsys.readouterr().err

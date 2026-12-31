@@ -103,6 +103,12 @@ def _parser() -> argparse.ArgumentParser:
     mineru_template.add_argument("--manifest-out", type=Path, required=True)
     mineru_template.add_argument("--split", choices=("dev", "eval"), required=True)
     mineru_template.add_argument(
+        "--crop-extent",
+        choices=("body", "group"),
+        default="body",
+        help="crop only the body (default) or include positioned captions and footnotes",
+    )
+    mineru_template.add_argument(
         "--license", required=True, help="source license or terms, or 'unknown'"
     )
     mineru_template.add_argument(
@@ -215,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
                             license_name=args.license,
                             redistribution_status=args.redistribution_status,
                             source_url=args.source_url,
+                            crop_extent=args.crop_extent,
                         ),
                         indent=2,
                     )
