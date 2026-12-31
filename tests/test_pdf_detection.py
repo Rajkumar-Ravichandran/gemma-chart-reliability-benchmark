@@ -59,20 +59,24 @@ def _candidate(
     page: int = 0,
     block_type: str = "chart",
     split: str = "eval",
+    crop_extent: str | None = None,
 ) -> dict:
+    source = {
+        "tool": "MinerU",
+        "schema": "docvortex.middle",
+        "schema_version": "2.1",
+        "block_type": block_type,
+        "block_index": int(crop_id[-1]),
+    }
+    if crop_extent is not None:
+        source["crop_extent"] = crop_extent
     return {
         "crop_id": crop_id,
         "source_pdf": "source.pdf",
         "split": split,
         "page_index": page,
         "bbox_points": bbox,
-        "candidate_source": {
-            "tool": "MinerU",
-            "schema": "docvortex.middle",
-            "schema_version": "2.1",
-            "block_type": block_type,
-            "block_index": int(crop_id[-1]),
-        },
+        "candidate_source": source,
     }
 
 
@@ -105,6 +109,36 @@ def test_exact_match_scores_one_true_positive(tmp_path: Path) -> None:
     assert metrics["true_positives"] == 1
     assert metrics["precision"] == metrics["recall"] == metrics["f1"] == 1.0
     assert metrics["matched_mean_iou"] == 1.0
+
+    assert score_pdf_detection(gold, candidates, thresholds=(0.5,))[
+        "candidate_crop_extent"
+    ] == "unknown"
+
+
+def test_detection_report_records_group_crop_extent(tmp_path: Path) -> None:
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [_candidate("p1", [10, 10, 30, 30], crop_extent="group")],
+    )
+
+    result = score_pdf_detection(gold, candidates, thresholds=(0.5,))
+
+    assert result["candidate_crop_extent"] == "group"
+
+
+def test_detection_rejects_mixed_body_and_group_extents(tmp_path: Path) -> None:
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [
+            _candidate("p1", [10, 10, 30, 30], crop_extent="body"),
+            _candidate("p2", [10, 10, 30, 30], crop_extent="group"),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="mixes body and group"):
+        score_pdf_detection(gold, candidates, thresholds=(0.5,))
 
 
 def test_threshold_boundary_is_inclusive(tmp_path: Path) -> None:

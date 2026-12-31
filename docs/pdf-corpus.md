@@ -2,18 +2,24 @@
 
 ChartScope can turn manually annotated chart regions from local PDF files into an input/gold dataset. The resulting dataset uses the normal ChartScope inference and scoring commands.
 
-This workflow does not detect charts or generate answers. A person selects a crop, writes each question, and checks each answer against visible chart evidence. Do not ask a question that needs a caption, legend, or text outside the crop.
+This workflow does not detect charts or generate answers. A person selects a crop, writes each question, and checks each answer against visible chart evidence. In body mode, do not ask a question that needs a caption, footnote, or text outside the body crop. Group mode can include positioned captions and footnotes.
 
 ## Prepare crop candidates from MinerU
 
 The optional `mineru-template` command reads local MinerU Middle JSON 2.1 output. It finds
-`chart` and `image` blocks, uses each body bounding box, and converts normalized coordinates to
-PDF page points. When MinerU supplies a source transform for an OCR-corrected page, ChartScope
-maps all four crop corners back to source-page coordinates and clips the box to the page. The
-template records whether this transform was applied. It writes a JSONL template beside the source
-PDF. The template has no questions, answers, or chart-family labels. Review each crop and add
-those labels by hand before you run `build`. Candidate extraction does not measure MinerU
-detection accuracy.
+`chart` and `image` blocks and converts normalized coordinates to PDF page points. The default
+`--crop-extent body` uses each chart or image body box. Set `--crop-extent group` to use the visual
+group bounds, which include positioned captions and footnotes. This supports controlled checks of
+whether nearby document context changes chart-reading results. Review the crop and its visible
+evidence before adding questions or answers.
+
+When MinerU supplies a source transform for an OCR-corrected page, ChartScope maps body boxes back
+to source-page coordinates. For group crops, it maps each positioned child box first, then joins
+the mapped boxes. This keeps projective transforms accurate. The template records the chosen crop
+extent and whether this transform was applied. It writes a JSONL template beside the source PDF.
+The template has no questions, answers, or chart-family labels. Review each crop and add those
+labels by hand before you run `build`. Candidate extraction does not measure MinerU detection
+accuracy.
 
 ChartScope does not install or run MinerU. Run MinerU separately and export Middle JSON 2.1 with
 its `docvortex_layout` page dimensions. ChartScope reads the local JSON and PDF only. It does not
@@ -37,8 +43,9 @@ object. Add a chart-family label, at least one question, and its reviewed answer
 that cites visible evidence. The `build` command rejects rows that still need these labels.
 
 This adapter follows MinerU's published Middle JSON 2.1 contract. It reads `extensions` for
-`docvortex_layout` page dimensions and uses `chart_body.bbox` or `image_body.bbox` for precise
-crops. See [MinerU's output contract](https://github.com/opendatalab/MinerU/blob/master/docs/en/reference/output_files.md).
+`docvortex_layout` page dimensions. Body mode uses `chart_body.bbox` or `image_body.bbox`. Group
+mode uses the top-level visual-group box, or the positioned child boxes when a source transform
+must be applied. See [MinerU's output contract](https://github.com/opendatalab/MinerU/blob/master/docs/en/reference/output_files.md).
 
 ## Score chart-region proposals
 
@@ -51,6 +58,12 @@ The command uses one-to-one matching within each source PDF and page. A pair mat
 intersection over union (IoU) meets the threshold. Each proposal and reviewed region can match at
 most once. Extra proposals, including duplicates, count as false positives. Unmatched reviewed
 regions count as false negatives. The default thresholds are 0.50 and 0.75.
+
+Keep body and group proposals in separate score runs. Group proposals include context outside the
+visual body, so their IoU measures a different region definition. The report records the candidate
+extent and rejects a manifest that mixes body and group rows. Do not compare scores from the two
+extent modes as if they used the same target boxes. Older candidate rows without extent metadata
+are reported as `unknown`.
 
 The report gives micro precision, recall, F1, and mean IoU for matched pairs. It also gives
 macro page F1, macro document F1, and per-document scores. Groups with no human region and no

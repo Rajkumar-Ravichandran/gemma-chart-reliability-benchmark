@@ -134,7 +134,7 @@ def _source_bbox(
     return source_x0, source_y0, source_x1, source_y1
 
 
-def _candidate_bbox_points(block: dict[str, Any], page_index: int) -> list[float]:
+def _candidate_body_box(block: dict[str, Any], page_index: int) -> tuple[float, float, float, float]:
     block_type = block.get("type")
     body_type = VISUAL_BODY_TYPES[block_type]
     content = block.get("content")
@@ -151,7 +151,45 @@ def _candidate_bbox_points(block: dict[str, Any], page_index: int) -> list[float
         raise ValueError(
             f"MinerU {block_type} block on page {page_index} must have exactly one {body_type}"
         )
-    return list(_normalized_bbox(bodies[0].get("bbox"), body_type))
+    return _normalized_bbox(bodies[0].get("bbox"), body_type)
+
+
+def _group_child_boxes(
+    block: dict[str, Any], page_index: int
+) -> list[tuple[float, float, float, float]]:
+    block_type = block.get("type")
+    body_type = VISUAL_BODY_TYPES[block_type]
+    content = block.get("content")
+    if not isinstance(content, list):
+        raise TypeError(f"MinerU {block_type} block on page {page_index} needs a content list")
+    boxes = [
+        _normalized_bbox(child["bbox"], f"{child.get('type', 'visual')} on page {page_index}")
+        for child in content
+        if isinstance(child, dict) and child.get("bbox") is not None
+    ]
+    if not any(
+        isinstance(child, dict)
+        and child.get("type") == body_type
+        and child.get("bbox") is not None
+        for child in content
+    ):
+        raise ValueError(
+            f"MinerU {block_type} block on page {page_index} needs a positioned {body_type}"
+        )
+    return boxes
+
+
+def _union_boxes(
+    boxes: list[tuple[float, float, float, float]],
+) -> tuple[float, float, float, float]:
+    if not boxes:
+        raise ValueError("MinerU visual group needs at least one positioned child")
+    return (
+        min(box[0] for box in boxes),
+        min(box[1] for box in boxes),
+        max(box[2] for box in boxes),
+        max(box[3] for box in boxes),
+    )
 
 
 def mineru_candidate_rows(
@@ -163,15 +201,19 @@ def mineru_candidate_rows(
     license_name: str,
     redistribution_status: str,
     source_url: str = "",
+    crop_extent: str = "body",
 ) -> list[dict[str, Any]]:
     """Return incomplete, human-reviewable manifest rows from MinerU output.
 
-    Only MinerU Middle JSON 2.1 is accepted. The importer uses normalized body boxes,
-    maps corrected-page boxes back to the source page when a source transform is present,
+    Only MinerU Middle JSON 2.1 is accepted. Body extent uses normalized body boxes by default.
+    Group extent uses MinerU's visual-group box, including positioned captions and footnotes. The
+    importer maps corrected-page boxes back to the source page when a source transform is present
     and uses MinerU's source-page dimensions. It does not create questions, answers, or chart labels.
     """
     if split not in {"dev", "eval"}:
         raise ValueError("split must be dev or eval")
+    if not isinstance(crop_extent, str) or crop_extent not in {"body", "group"}:
+        raise ValueError("crop_extent must be body or group")
     if not isinstance(license_name, str) or not license_name.strip():
         raise ValueError("license must name source terms or be 'unknown'")
     if redistribution_status not in {"allowed", "not_allowed", "unknown"}:
@@ -264,12 +306,22 @@ def mineru_candidate_rows(
         for block in visual_blocks:
             index = _page_number(block.get("index"), "block index")
             block_type = block["type"]
-            normalized_bbox = _normalized_bbox(
-                _candidate_bbox_points(block, page_index),
-                f"{block_type} body on page {page_index}",
-            )
+            if crop_extent == "body":
+                candidate_boxes = [_candidate_body_box(block, page_index)]
+            elif inverse_transform is None:
+                candidate_boxes = [
+                    _normalized_bbox(block.get("bbox"), f"{block_type} group on page {page_index}")
+                ]
+            else:
+                # Project children separately before taking the union. A projective
+                # page transform can change the bounds of a union box.
+                candidate_boxes = _group_child_boxes(block, page_index)
             if inverse_transform is not None:
-                normalized_bbox = _source_bbox(normalized_bbox, inverse_transform, page_index)
+                candidate_boxes = [
+                    _source_bbox(box, inverse_transform, page_index)
+                    for box in candidate_boxes
+                ]
+            normalized_bbox = _union_boxes(candidate_boxes)
             bbox = normalized_bbox
             x0, y0, x1, y1 = bbox
             points = [
@@ -301,6 +353,7 @@ def mineru_candidate_rows(
                         "schema_version": MIDDLE_SCHEMA_VERSION,
                         "block_type": block_type,
                         "block_index": index,
+                        "crop_extent": crop_extent,
                         "source_transform_applied": inverse_transform is not None,
                     },
                 }
@@ -322,6 +375,7 @@ def write_mineru_template(
     license_name: str,
     redistribution_status: str,
     source_url: str = "",
+    crop_extent: str = "body",
 ) -> dict[str, Any]:
     """Write a new JSONL template without replacing an existing file."""
     output_path = Path(manifest_path).absolute()
@@ -333,6 +387,7 @@ def write_mineru_template(
         license_name=license_name,
         redistribution_status=redistribution_status,
         source_url=source_url,
+        crop_extent=crop_extent,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     payload = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
