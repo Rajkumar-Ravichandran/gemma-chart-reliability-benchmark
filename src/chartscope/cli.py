@@ -182,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(run_oracle(args.data, args.out, args.split), indent=2))
         elif args.command == "score":
             report = write_report(score_run(args.data, args.run), args.out)
-            print(report)
+            print(f"Markdown report: {report}")
+            print(f"HTML report: {report.with_suffix('.html')}")
         elif args.command == "compare":
             result = compare_runs(args.data, args.run_a, args.run_b, draws=args.draws, seed=args.seed)
             print(write_comparison(result, args.out))
@@ -197,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
             generate_dataset(data_dir)
             run_inference(data_dir, run_dir, split="eval", backend_name="fixture")
             report = write_report(score_run(data_dir, run_dir), report_dir)
-            print(f"Offline fixture report: {report}")
+            print(f"Offline fixture Markdown report: {report}")
+            print(f"Offline fixture HTML report: {report.with_suffix('.html')}")
             print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
         elif args.command == "pdf-corpus":
             if args.pdf_action == "build":

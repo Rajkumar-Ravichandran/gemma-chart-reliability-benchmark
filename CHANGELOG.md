@@ -7,6 +7,7 @@ This file records notable project changes by implementation date.
 - Plotted scatter charts using numeric x positions, staggered close x labels, and rejected non-finite x values.
 - Kept long rotated scatter labels clear and added checks for generated protocol versions.
 - Advanced affected generated dataset protocol versions so old renderer outputs cannot be mistaken for current benchmark inputs.
+- Added a responsive, offline HTML overview for score reports, with the scorecard, performance slices, and example gallery.
 
 ## 2026-12-30
 

@@ -29,7 +29,7 @@ chartscope demo --out ./artifacts/offline-demo
 
 If you use pip, install the development extra with `python -m pip install -e '.[dev]'` after you activate your virtual environment.
 
-Open `./artifacts/offline-demo/report-fixture/report.md`. The report includes a standalone `summary.svg` with the main rates and accuracy by visual style, or by evidence condition for the answerability split. Detailed tables and an error gallery follow. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
+Open `./artifacts/offline-demo/report-fixture/report.html` for a responsive, offline overview with the scorecard and example gallery. Keep the report folder together so its local images and data links work. Open `report.md` for the full metric definitions, tables, and interpretation limits. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
 
 ### Compare two runs
 
