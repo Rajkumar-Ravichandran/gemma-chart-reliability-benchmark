@@ -18,7 +18,7 @@ from PIL import __version__ as pillow_version
 
 from .render import render_chart
 
-PROTOCOL_VERSION = "1.3"
+PROTOCOL_VERSION = "1.4"
 DEV_SEEDS = tuple(range(4))
 TEST_SEEDS = tuple(range(100, 120))
 DEV_STYLES = ("dev_clean", "dev_dark")

@@ -31,6 +31,19 @@ def _text(draw: ImageDraw.ImageDraw, xy: tuple[int, int], value: str, fill: str,
     draw.text(xy, value, fill=fill, font=_font(size), anchor=anchor)
 
 
+def _rotated_text_image(value: str, fill: str, size: int) -> Image.Image:
+    font = _font(size)
+    probe = Image.new("RGBA", (1, 1))
+    bounds = ImageDraw.Draw(probe).textbbox((0, 0), value, font=font)
+    width = max(1, bounds[2] - bounds[0])
+    height = max(1, bounds[3] - bounds[1])
+    label = Image.new("RGBA", (width + 4, height + 4), (0, 0, 0, 0))
+    ImageDraw.Draw(label).text(
+        (2 - bounds[0], 2 - bounds[1]), value, fill=fill, font=font
+    )
+    return label.rotate(35, expand=True)
+
+
 def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
     """Render one chart from a serializable spec, with no hidden randomness."""
     style = STYLES[spec["style_family"]]
@@ -70,25 +83,90 @@ def render_chart(spec: dict[str, Any], destination: str | Path) -> None:
 
     count = len(labels)
     xs = [left + round((right - left) * (index + 0.5) / count) for index in range(count)]
+    family = spec["chart_family"]
+    if family == "scatter":
+        try:
+            x_values = [float(label) for label in labels]
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("scatter labels must be numeric x values") from exc
+        if not all(math.isfinite(value) for value in x_values):
+            raise ValueError("scatter labels must be finite numeric x values")
+        x_min, x_max = min(x_values), max(x_values)
+        if x_min == x_max:
+            xs = [left + (right - left) // 2] * count
+        else:
+            xs = [
+                left + round((right - left) * (value - x_min) / (x_max - x_min))
+                for value in x_values
+            ]
     raw_hidden_indices = spec.get("hidden_indices", [])
     if not isinstance(raw_hidden_indices, list):
         raise ValueError("hidden_indices must be a list of valid chart positions")
     if any(type(index) is not int or index < 0 or index >= count for index in raw_hidden_indices):
         raise ValueError("hidden_indices must contain valid chart positions")
     hidden_indices = set(raw_hidden_indices)
+    scatter_label_rows: list[list[tuple[float, float]]] = []
+    scatter_row_heights: list[int] = []
+    rotated_scatter_labels: list[tuple[int, Image.Image, int]] = []
     for index, (x, label) in enumerate(zip(xs, labels)):
         if index in hidden_indices:
             continue
+        label_y = bottom + 15
+        rotated_label = None
+        if family == "scatter":
+            if style["rotate"]:
+                rotated_label = _rotated_text_image(label, style["fg"], label_size)
+                label_width = rotated_label.width
+            else:
+                bounds = draw.textbbox((0, 0), label, font=_font(label_size))
+                label_width = bounds[2] - bounds[0]
+            interval = (x - label_width / 2 - 3, x + label_width / 2 + 3)
+            row = next(
+                (
+                    row_index
+                    for row_index, placed in enumerate(scatter_label_rows)
+                    if all(
+                        interval[1] <= other[0] or interval[0] >= other[1]
+                        for other in placed
+                    )
+                ),
+                None,
+            )
+            if row is None:
+                row = len(scatter_label_rows)
+                scatter_label_rows.append([])
+                scatter_row_heights.append(0)
+            scatter_label_rows[row].append(interval)
+            scatter_row_heights[row] = max(
+                scatter_row_heights[row],
+                rotated_label.height if rotated_label is not None else label_size + 3,
+            )
+            if rotated_label is not None:
+                rotated_scatter_labels.append((x, rotated_label, row))
+            else:
+                label_y += row * (label_size + 7)
         if style["rotate"]:
-            label_image = Image.new("RGBA", (120, 32), (0, 0, 0, 0))
-            ImageDraw.Draw(label_image).text((2, 2), label, fill=style["fg"], font=_font(label_size))
-            label_image = label_image.rotate(35, expand=True)
-            image.paste(label_image, (x - 10, bottom + 10), label_image)
+            if rotated_label is not None:
+                continue
+            else:
+                label_image = Image.new("RGBA", (120, 32), (0, 0, 0, 0))
+                ImageDraw.Draw(label_image).text((2, 2), label, fill=style["fg"], font=_font(label_size))
+                label_image = label_image.rotate(35, expand=True)
+                image.paste(label_image, (x - 10, bottom + 10), label_image)
         else:
-            _text(draw, (x, bottom + 15), label, style["fg"], label_size, "ma")
+            _text(draw, (x, label_y), label, style["fg"], label_size, "ma")
+
+    row_offsets = []
+    for row, height in enumerate(scatter_row_heights):
+        row_offsets.append((row_offsets[-1] + scatter_row_heights[row - 1] + 4) if row else 0)
+    for x, label_image, row in rotated_scatter_labels:
+        image.paste(
+            label_image,
+            (x - label_image.width // 2, bottom + 10 + row_offsets[row]),
+            label_image,
+        )
 
     points = [(x, round(bottom - (bottom - top) * value / axis_max)) for x, value in zip(xs, plotted)]
-    family = spec["chart_family"]
     if family == "bar":
         bar_width = max(24, int((right - left) / count * 0.58))
         color = style["palette"][0]
