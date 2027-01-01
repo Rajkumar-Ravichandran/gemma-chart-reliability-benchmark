@@ -24,7 +24,7 @@ from .pdf_detection import (
     write_pdf_detection_report,
 )
 from .practice import MAX_GROUPS, write_practice_page
-from .report import write_report
+from .report import write_report, write_saved_report_views
 from .scoring import score_run
 from .template_transfer import generate_template_transfer_dataset
 from .temporal import (
@@ -69,6 +69,12 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--data", type=Path, required=True)
     score.add_argument("--run", type=Path, required=True)
     score.add_argument("--out", type=Path, required=True)
+
+    render_saved = subparsers.add_parser(
+        "render-saved-report",
+        help="rebuild HTML and SVG views from saved metrics, scored rows, and gallery images",
+    )
+    render_saved.add_argument("--report", type=Path, required=True)
 
     compare = subparsers.add_parser("compare", help="compare two matched runs with source-cluster bootstrap")
     compare.add_argument("--data", type=Path, required=True)
@@ -190,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
             report = write_report(score_run(args.data, args.run), args.out)
             print(f"Markdown report: {report}")
             print(f"HTML report: {report.with_suffix('.html')}")
+        elif args.command == "render-saved-report":
+            html_report, summary = write_saved_report_views(args.report)
+            print(f"HTML report: {html_report}")
+            print(f"Summary graphic: {summary}")
         elif args.command == "compare":
             result = compare_runs(args.data, args.run_a, args.run_b, draws=args.draws, seed=args.seed)
             print(write_comparison(result, args.out))

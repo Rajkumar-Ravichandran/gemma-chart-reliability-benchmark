@@ -31,6 +31,12 @@ If you use pip, install the development extra with `python -m pip install -e '.[
 
 Open `./artifacts/offline-demo/report-oracle/report.html` for a responsive, offline overview with the scorecard and example gallery. Keep the report folder together so its local images and data links work. Open `report.md` for the full metric definitions, tables, and interpretation limits. This preview uses the source-data oracle to show a complete report with known answers. The report labels this result as an upper bound. It reads source answers and is not model evidence or comparable to image-only inference. Use `chartscope run --backend fixture` to check the all-abstaining pipeline fixture.
 
+If a saved report has `metrics.json`, `scored_examples.jsonl`, and its `gallery/` images but lacks the HTML or SVG view, restore only those views without running inference or changing scores:
+
+```bash
+chartscope render-saved-report --report ./docs/evaluations/my-run
+```
+
 ### Compare two runs
 
 Use `chartscope compare` to compare two complete runs on the same model inputs. It checks the protocol, split, control, input hash, and evaluated chart-question IDs. It reports the paired accuracy change (run B minus run A) and a source-cluster bootstrap interval. For generated charts, it resamples source seeds within chart family. For PDF charts, it resamples source documents. Slice intervals are exploratory and do not adjust for multiple comparisons.
