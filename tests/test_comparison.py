@@ -7,7 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from chartscope.comparison import compare_runs, comparison_html, write_comparison
+from chartscope.comparison import (
+    _paired_accuracy,
+    compare_runs,
+    comparison_html,
+    write_comparison,
+)
 from chartscope.dataset import dataset_input_sha256, read_jsonl
 from chartscope.inference import run_inference
 
@@ -28,6 +33,28 @@ def test_input_hash_tracks_model_inputs_but_not_gold(
     assert dataset_input_sha256(copied, "dev") != initial
 
 
+def test_paired_outcomes_separate_regressions_from_fixes() -> None:
+    rows = []
+    for seed, correct_a, correct_b in (
+        (1, True, True),
+        (1, True, False),
+        (2, False, True),
+        (2, False, False),
+    ):
+        rows.append(
+            (
+                {"chart_family": "bar", "source_seed": seed, "correct": correct_a},
+                {"chart_family": "bar", "source_seed": seed, "correct": correct_b},
+            )
+        )
+    result = _paired_accuracy(rows, draws=20, seed=11)
+    assert result["both_correct"] == 1
+    assert result["run_a_only_correct"] == 1
+    assert result["run_b_only_correct"] == 1
+    assert result["both_incorrect"] == 1
+    assert result["difference_b_minus_a"] == 0
+
+
 def test_compare_identical_runs_and_write_report(
     tmp_path: Path, dataset_dir: Path
 ) -> None:
@@ -39,19 +66,39 @@ def test_compare_identical_runs_and_write_report(
     assert result["primary"]["difference_b_minus_a"] == 0
     assert result["primary"]["difference_ci_95"] == [0, 0]
     assert result["primary"]["independent_clusters"] == 12
+    assert result["primary"]["run_a_only_correct"] == 0
+    assert result["primary"]["run_b_only_correct"] == 0
+    assert result["primary"]["difference_b_minus_a"] == pytest.approx(
+        (
+            result["primary"]["run_b_only_correct"]
+            - result["primary"]["run_a_only_correct"]
+        )
+        / result["primary"]["paired_questions"]
+    )
+    assert (
+        result["primary"]["both_correct"]
+        + result["primary"]["run_a_only_correct"]
+        + result["primary"]["run_b_only_correct"]
+        + result["primary"]["both_incorrect"]
+        == result["primary"]["paired_questions"]
+    )
     report = write_comparison(result, tmp_path / "comparison")
     assert report.is_file()
-    assert json.loads((report.parent / "comparison.json").read_text())[
-        "schema_version"
-    ] == ("chartscope-paired-run-comparison-v1")
+    assert (
+        json.loads((report.parent / "comparison.json").read_text())["schema_version"]
+        == "chartscope-paired-run-comparison-v2"
+    )
     assert "Paired 95% cluster-bootstrap interval" in report.read_text()
     html_report = report.parent / "report.html"
     assert html_report.is_file()
     html = html_report.read_text()
     assert 'role="img"' in html
     assert "Paired accuracy change by group" in html
+    assert "Paired outcomes" in html
+    assert "A only correct" in html and "B only correct" in html
     assert "This page makes no network requests" in html
     assert "<script" not in html
+    assert "repeat(2, minmax(0, 1fr))" in html
 
 
 def test_comparison_html_escapes_run_names_and_slice_labels(
