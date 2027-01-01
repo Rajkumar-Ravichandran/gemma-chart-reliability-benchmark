@@ -4,6 +4,8 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-01
 
+- Add source-PDF cluster bootstrap intervals for MinerU chart-region detection precision, recall, F1, mean IoU, and macro F1. Report deterministic seed and draw count, and withhold intervals when fewer than two PDFs are available.
+- Keep the optional PDF extra on PyMuPDF 1.x. PyMuPDF 2.x adds unrelated layout and ONNX dependencies that do not support this project’s Python 3.15 environment.
 - Version paired-comparison output as v2 and show outcome counts so reports distinguish answers fixed by run B from regressions.
 - State the actual gallery failure condition for saved report view restoration: no scored row has a matching image.
 - Clarify which saved report files must remain to rebuild the HTML and SVG views without inference, and state the missing-input behavior.

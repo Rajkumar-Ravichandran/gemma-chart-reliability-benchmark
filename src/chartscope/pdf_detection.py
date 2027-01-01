@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import tempfile
 from collections import defaultdict
 from pathlib import Path
@@ -15,6 +16,9 @@ from .dataset import read_jsonl
 from .pdf_corpus import MAX_PDF_BYTES, SAFE_CROP_ID, _validate_record
 
 DEFAULT_IOU_THRESHOLDS = (0.5, 0.75)
+DEFAULT_DOCUMENT_BOOTSTRAP_DRAWS = 2000
+DEFAULT_DOCUMENT_BOOTSTRAP_SEED = 20270101
+MAX_DOCUMENT_BOOTSTRAP_DRAWS = 100_000
 MAX_MANIFEST_BYTES = 50 * 1024 * 1024
 MINERU_PAGE_ROUNDING_TOLERANCE_PT = 0.5
 MIDDLE_SCHEMA = "docvortex.middle"
@@ -138,7 +142,11 @@ def _validate_candidate(
             f"Candidate row {line} MinerU block_type must be chart or image"
         )
     crop_extent = source.get("crop_extent", "unknown")
-    if not isinstance(crop_extent, str) or crop_extent not in {"body", "group", "unknown"}:
+    if not isinstance(crop_extent, str) or crop_extent not in {
+        "body",
+        "group",
+        "unknown",
+    }:
         raise ValueError(
             f"Candidate row {line} MinerU crop_extent must be body or group"
         )
@@ -308,12 +316,86 @@ def _macro_f1(rows: list[dict[str, Any]]) -> float | None:
     return round(sum(eligible) / len(eligible), 8) if eligible else None
 
 
+def _document_cluster_bootstrap(
+    document_scores: list[dict[str, Any]], *, draws: int, seed: int
+) -> dict[str, Any]:
+    document_scores = [
+        document for document in document_scores if document["geometry_only_pages"]
+    ]
+    modes = ("geometry_only", "mineru_chart_type_only")
+    metrics = (
+        "precision",
+        "recall",
+        "f1",
+        "matched_mean_iou",
+        "macro_page_f1",
+        "macro_document_f1",
+    )
+    result: dict[str, Any] = {
+        "method": "source-document cluster percentile bootstrap; each sampled PDF keeps all its evaluated pages",
+        "draws": draws,
+        "seed": seed,
+        "clusters": len(document_scores),
+        "intervals_95": {mode: {} for mode in modes},
+    }
+    if len(document_scores) < 2:
+        result["reason"] = "at least two independent source PDFs are required"
+        for mode in modes:
+            result["intervals_95"][mode] = {metric: None for metric in metrics}
+        return result
+
+    rng = random.Random(seed)
+    estimates = {mode: {metric: [] for metric in metrics} for mode in modes}
+    for _ in range(draws):
+        sample = [
+            document_scores[rng.randrange(len(document_scores))]
+            for _ in document_scores
+        ]
+        for mode in modes:
+            page_scores = [
+                page_score
+                for document in sample
+                for page_score in document[f"{mode}_pages"]
+            ]
+            aggregate = _aggregate(page_scores)
+            aggregate["macro_document_f1"] = _macro_f1(
+                [document[mode] for document in sample]
+            )
+            for metric in metrics:
+                value = aggregate[metric]
+                if value is not None:
+                    estimates[mode][metric].append(value)
+
+    for mode in modes:
+        for metric in metrics:
+            values = estimates[mode][metric]
+            interval = None
+            if len(values) == draws:
+                values.sort()
+                interval = [
+                    values[int(0.025 * (draws - 1))],
+                    values[int(0.975 * (draws - 1))],
+                ]
+            result["intervals_95"][mode][metric] = {
+                "ci95": interval,
+                "valid_draws": len(values),
+                "reason": (
+                    None
+                    if interval is not None
+                    else "metric is undefined in one or more document resamples"
+                ),
+            }
+    return result
+
+
 def score_pdf_detection(
     gold_manifest: str | Path,
     candidate_manifest: str | Path,
     *,
     thresholds: tuple[float, ...] = DEFAULT_IOU_THRESHOLDS,
     source_pdfs: tuple[str | Path, ...] = (),
+    bootstrap_draws: int = DEFAULT_DOCUMENT_BOOTSTRAP_DRAWS,
+    bootstrap_seed: int = DEFAULT_DOCUMENT_BOOTSTRAP_SEED,
 ) -> dict[str, Any]:
     """Compare reviewed chart boxes with MinerU proposals without exposing source paths."""
     if not thresholds or any(
@@ -327,6 +409,15 @@ def score_pdf_detection(
             "IoU thresholds must be a non-empty list of finite values in (0, 1]"
         )
     normalized_thresholds = tuple(sorted({float(v) for v in thresholds}))
+    if (
+        type(bootstrap_draws) is not int
+        or not 100 <= bootstrap_draws <= MAX_DOCUMENT_BOOTSTRAP_DRAWS
+    ):
+        raise ValueError(
+            f"bootstrap_draws must be an integer from 100 to {MAX_DOCUMENT_BOOTSTRAP_DRAWS}"
+        )
+    if type(bootstrap_seed) is not int or not 0 <= bootstrap_seed <= 2**32 - 1:
+        raise ValueError("bootstrap_seed must be an integer from 0 to 4294967295")
     gold_root, gold_rows = _read_rows(gold_manifest, allow_empty=True)
     candidate_root, candidate_rows = _read_rows(candidate_manifest, allow_empty=True)
 
@@ -432,6 +523,7 @@ def score_pdf_detection(
         geometry_pages: list[dict[str, Any]] = []
         chart_type_pages: list[dict[str, Any]] = []
         document_scores: list[dict[str, Any]] = []
+        document_score_details: list[dict[str, Any]] = []
         for digest, page_index in pages:
             truth = truth_by_page.get((digest, page_index), [])
             candidates = candidate_by_page.get((digest, page_index), [])
@@ -482,6 +574,14 @@ def score_pdf_detection(
                     "mineru_chart_type_only": typed_document,
                 }
             )
+            document_score_details.append(
+                {
+                    "geometry_only": geometry_document,
+                    "mineru_chart_type_only": typed_document,
+                    "geometry_only_pages": geometry_page_scores,
+                    "mineru_chart_type_only_pages": typed_page_scores,
+                }
+            )
             document_threshold_scores[f"document-{ordinal:03d}"].append(
                 {
                     "iou_threshold": threshold,
@@ -502,6 +602,9 @@ def score_pdf_detection(
                 "iou_threshold": threshold,
                 "geometry_only": geometry_aggregate,
                 "mineru_chart_type_only": typed_aggregate,
+                "document_cluster_bootstrap": _document_cluster_bootstrap(
+                    document_score_details, draws=bootstrap_draws, seed=bootstrap_seed
+                ),
             }
         )
 
@@ -529,7 +632,9 @@ def score_pdf_detection(
     return {
         "schema_version": 1,
         "task": "pdf_chart_region_detection",
-        "candidate_crop_extent": next(iter(candidate_crop_extents)) if len(candidate_crop_extents) == 1 else "unknown",
+        "candidate_crop_extent": next(iter(candidate_crop_extents))
+        if len(candidate_crop_extents) == 1
+        else "unknown",
         "matching": "maximum-cardinality one-to-one bipartite matching, then maximum total IoU; ties use stable crop_id order; edges require IoU >= threshold",
         "coordinate_system": "PDF page points in displayed orientation; page_index is zero-based",
         "candidate_edge_tolerance_points": MINERU_PAGE_ROUNDING_TOLERANCE_PT,
@@ -544,10 +649,16 @@ def score_pdf_detection(
             if digest not in gold_document_hashes
         ),
         "page_group_count": len(pages),
+        "document_cluster_bootstrap": {
+            "draws": bootstrap_draws,
+            "seed": bootstrap_seed,
+            "unit": "source PDF; all pages and regions from a selected PDF stay together",
+            "interval": "two-sided 95% percentile interval",
+        },
         "threshold_results": threshold_results,
         "documents": per_document,
         "limitations": [
-            "The report is descriptive and does not estimate uncertainty across documents.",
+            "Document bootstrap intervals describe resampling sensitivity in this reviewed corpus. At least two independent source PDFs are required, and a small document count can produce unstable intervals.",
             "Reviewed annotations must cover every chart in every source document. Use --source-pdf to include a fully reviewed document with no chart annotations or proposals.",
             "Geometry-only scores accept image proposals that overlap a reviewed chart. Chart-type-only scores accept only MinerU blocks labeled chart.",
             "IoU scores depend on consistent human crop-boundary rules. They measure proposal localization, not chart interpretation.",

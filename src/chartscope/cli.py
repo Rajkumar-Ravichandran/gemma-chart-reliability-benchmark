@@ -19,6 +19,8 @@ from .multichart import (
 )
 from .pdf_corpus import build_pdf_corpus
 from .pdf_detection import (
+    DEFAULT_DOCUMENT_BOOTSTRAP_DRAWS,
+    DEFAULT_DOCUMENT_BOOTSTRAP_SEED,
     DEFAULT_IOU_THRESHOLDS,
     score_pdf_detection,
     write_pdf_detection_report,
@@ -141,6 +143,18 @@ def _parser() -> argparse.ArgumentParser:
         "--iou-threshold", type=float, nargs="+", default=list(DEFAULT_IOU_THRESHOLDS),
         help="one or more IoU thresholds in (0, 1] (default: 0.5 0.75)",
     )
+    pdf_detect_score.add_argument(
+        "--bootstrap-draws",
+        type=int,
+        default=DEFAULT_DOCUMENT_BOOTSTRAP_DRAWS,
+        help="source-PDF bootstrap draws (100 to 100000; default 2000)",
+    )
+    pdf_detect_score.add_argument(
+        "--bootstrap-seed",
+        type=int,
+        default=DEFAULT_DOCUMENT_BOOTSTRAP_SEED,
+        help="integer seed for repeatable source-PDF resampling",
+    )
     pdf_detect_score.add_argument("--out", type=Path, required=True, help="new or empty report directory")
 
     multichart = subparsers.add_parser("multichart", help="generate and evaluate paired-chart reasoning")
@@ -242,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.candidate_manifest,
                 thresholds=tuple(args.iou_threshold),
                 source_pdfs=tuple(args.source_pdf),
+                bootstrap_draws=args.bootstrap_draws,
+                bootstrap_seed=args.bootstrap_seed,
             )
             report = write_pdf_detection_report(result, args.out)
             print(f"PDF chart detection report: {report}")
