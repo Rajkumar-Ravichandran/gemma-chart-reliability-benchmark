@@ -4,6 +4,8 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-01
 
+- Clarify which saved report files must remain to rebuild the HTML and SVG views without inference, and state the missing-input behavior.
+
 - Add an offline HTML view for paired run comparisons. It plots run B minus run A with source-cluster intervals and shows slice counts, run details, and interpretation limits.
 - Added `chartscope render-saved-report` to restore HTML and SVG views from retained metrics, scores, and gallery images without running inference or changing scored data.
 - Changed the offline demo to show a clearly labeled source-data oracle preview. It gives the report gallery meaningful known-answer examples and states that the upper-bound results are not model evidence.
