@@ -2,6 +2,10 @@
 
 This file records notable project changes by implementation date.
 
+## 2027-01-01
+
+- Changed the offline demo to show a clearly labeled source-data oracle preview. It gives the report gallery meaningful known-answer examples and states that the upper-bound results are not model evidence.
+
 ## 2026-12-31
 
 - Accept rotated source PDF pages by validating and rendering crop boxes in displayed page orientation, and score MinerU proposals in the same coordinate system.

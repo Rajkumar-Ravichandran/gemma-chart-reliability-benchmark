@@ -29,7 +29,7 @@ chartscope demo --out ./artifacts/offline-demo
 
 If you use pip, install the development extra with `python -m pip install -e '.[dev]'` after you activate your virtual environment.
 
-Open `./artifacts/offline-demo/report-fixture/report.html` for a responsive, offline overview with the scorecard and example gallery. Keep the report folder together so its local images and data links work. Open `report.md` for the full metric definitions, tables, and interpretation limits. The fixture backend abstains by design so the report exercises parsing, scoring, controls, and artifact generation without pretending to measure Gemma 4.
+Open `./artifacts/offline-demo/report-oracle/report.html` for a responsive, offline overview with the scorecard and example gallery. Keep the report folder together so its local images and data links work. Open `report.md` for the full metric definitions, tables, and interpretation limits. This preview uses the source-data oracle to show a complete report with known answers. The report labels this result as an upper bound. It reads source answers and is not model evidence or comparable to image-only inference. Use `chartscope run --backend fixture` to check the all-abstaining pipeline fixture.
 
 ### Compare two runs
 
