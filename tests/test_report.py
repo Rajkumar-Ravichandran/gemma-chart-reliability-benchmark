@@ -29,16 +29,20 @@ def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypa
 
     assert main(["demo", "--out", "./artifacts/offline-demo"]) == 0
 
-    output = tmp_path / "artifacts" / "offline-demo" / "report-fixture"
+    output = tmp_path / "artifacts" / "offline-demo" / "report-oracle"
     assert (output / "report.md").is_file()
     assert (output / "report.html").is_file()
     assert (output / "metrics.json").is_file()
     assert (output / "summary.svg").is_file()
     assert (output / "gallery").is_dir()
     output = capsys.readouterr().out
-    assert "Fixture results are pipeline checks" in output
-    assert "Offline fixture HTML report:" in output
-    assert "report-fixture/report.html" in output
+    assert "Oracle results read source answers" in output
+    assert "Offline oracle-preview HTML report:" in output
+    assert "report-oracle/report.html" in output
+    report = (tmp_path / "artifacts" / "offline-demo" / "report-oracle" / "report.md").read_text()
+    assert "source-data oracle reads gold answers and is an upper bound only" in report
+    metrics = (tmp_path / "artifacts" / "offline-demo" / "report-oracle" / "metrics.json").read_text()
+    assert '"accuracy_all": 1.0' in metrics
 
 
 def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_path: Path) -> None:

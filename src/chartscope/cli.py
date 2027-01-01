@@ -86,7 +86,7 @@ def _parser() -> argparse.ArgumentParser:
     practice.add_argument("--groups", type=int, default=MAX_GROUPS, help=f"matched groups, from 1 to {MAX_GROUPS}")
     practice.add_argument("--out", type=Path, required=True)
 
-    demo = subparsers.add_parser("demo", help="run the offline pipeline fixture; no model evidence")
+    demo = subparsers.add_parser("demo", help="build an offline report preview with a labeled oracle upper bound")
     demo.add_argument("--out", type=Path, required=True)
 
     pdf_corpus = subparsers.add_parser("pdf-corpus", help="build or prepare a benchmark from local PDF charts")
@@ -199,14 +199,14 @@ def main(argv: list[str] | None = None) -> int:
             print("Answers are embedded locally and appear only after each submission.")
         elif args.command == "demo":
             data_dir = args.out / "data"
-            run_dir = args.out / "run-fixture"
-            report_dir = args.out / "report-fixture"
+            run_dir = args.out / "run-oracle"
+            report_dir = args.out / "report-oracle"
             generate_dataset(data_dir)
-            run_inference(data_dir, run_dir, split="eval", backend_name="fixture")
+            run_oracle(data_dir, run_dir, split="eval")
             report = write_report(score_run(data_dir, run_dir), report_dir)
-            print(f"Offline fixture Markdown report: {report}")
-            print(f"Offline fixture HTML report: {report.with_suffix('.html')}")
-            print("Fixture results are pipeline checks, not Gemma 4 model evidence.")
+            print(f"Offline oracle-preview Markdown report: {report}")
+            print(f"Offline oracle-preview HTML report: {report.with_suffix('.html')}")
+            print("Oracle results read source answers. They are an upper bound, not model evidence, and are not comparable to image-only inference.")
         elif args.command == "pdf-corpus":
             if args.pdf_action == "build":
                 print(json.dumps(build_pdf_corpus(args.manifest, args.out), indent=2))
