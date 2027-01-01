@@ -5,6 +5,7 @@ This file records notable project changes by implementation date.
 ## 2027-01-01
 
 - Changed the offline demo to show a clearly labeled source-data oracle preview. It gives the report gallery meaningful known-answer examples and states that the upper-bound results are not model evidence.
+- Clarify that oracle preview examples are correct by construction; direct users to model-run reports for prediction errors.
 
 ## 2026-12-31
 
