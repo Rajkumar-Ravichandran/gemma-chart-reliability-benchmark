@@ -41,6 +41,11 @@ def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypa
     assert "report-oracle/report.html" in output
     report = (tmp_path / "artifacts" / "offline-demo" / "report-oracle" / "report.md").read_text()
     assert "source-data oracle reads gold answers and is an upper bound only" in report
+    html_report = (
+        tmp_path / "artifacts" / "offline-demo" / "report-oracle" / "report.html"
+    ).read_text()
+    assert "Oracle examples are correct by construction" in html_report
+    assert "sample of correct and incorrect answers" not in html_report
     metrics = (tmp_path / "artifacts" / "offline-demo" / "report-oracle" / "metrics.json").read_text()
     assert '"accuracy_all": 1.0' in metrics
 

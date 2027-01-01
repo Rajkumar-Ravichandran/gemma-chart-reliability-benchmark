@@ -443,6 +443,13 @@ def _html_report(
             f"<div><dt>Confidence</dt><dd>{text(row.get('confidence'))}</dd></div></dl></div></article>"
         )
     gallery_html = "\n".join(gallery_cards) or '<p class="empty">No examples are available.</p>'
+    gallery_description = (
+        "Oracle examples are correct by construction because they read source answers. "
+        "Use a model-run report to inspect prediction errors."
+        if backend == "source-data-oracle-upper-bound"
+        else "The gallery contains a deterministic sample of correct and incorrect answers. "
+        "Use the Markdown report for full metric definitions and interpretation limits."
+    )
 
     model = run.get("model_id") or "No model (fixture backend)"
     metadata = (
@@ -560,7 +567,7 @@ def _html_report(
     </section>
     <section class="panel" aria-labelledby="examples-title">
       <h2 id="examples-title" class="section-heading">Example answers</h2>
-      <p class="lede">The gallery contains a deterministic sample of correct and incorrect answers. Use the Markdown report for full metric definitions and interpretation limits.</p>
+      <p class="lede">{text(gallery_description)}</p>
       <div class="cases">{gallery_html}</div>
     </section>
     <section class="panel" aria-labelledby="limits-title">
