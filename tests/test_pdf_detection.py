@@ -129,9 +129,79 @@ def test_exact_match_scores_one_true_positive(tmp_path: Path) -> None:
     assert metrics["precision"] == metrics["recall"] == metrics["f1"] == 1.0
     assert metrics["matched_mean_iou"] == 1.0
 
-    assert score_pdf_detection(gold, candidates, thresholds=(0.5,))[
-        "candidate_crop_extent"
-    ] == "unknown"
+    assert (
+        score_pdf_detection(gold, candidates, thresholds=(0.5,))[
+            "candidate_crop_extent"
+        ]
+        == "unknown"
+    )
+
+
+def test_document_bootstrap_is_repeatable_and_resamples_complete_pdfs(
+    tmp_path: Path,
+) -> None:
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [_candidate("p1", [10, 10, 30, 30])],
+    )
+    gold_second = _pdf(gold.parent / "second.pdf", marker="second")
+    (candidates.parent / "second.pdf").write_bytes(gold_second.read_bytes())
+    gold_rows = [json.loads(line) for line in gold.read_text().splitlines()]
+    second_gold = _gold("g2", [10, 10, 30, 30])
+    second_gold["source_pdf"] = "second.pdf"
+    gold_rows.append(second_gold)
+    _write_jsonl(gold, gold_rows)
+
+    first = score_pdf_detection(
+        gold, candidates, thresholds=(0.5,), bootstrap_draws=2000, bootstrap_seed=17
+    )
+    second = score_pdf_detection(
+        gold, candidates, thresholds=(0.5,), bootstrap_draws=2000, bootstrap_seed=17
+    )
+
+    bootstrap = first["threshold_results"][0]["document_cluster_bootstrap"]
+    assert bootstrap == second["threshold_results"][0]["document_cluster_bootstrap"]
+    assert bootstrap["clusters"] == 2
+    recall = bootstrap["intervals_95"]["geometry_only"]["recall"]
+    assert recall["ci95"] == [0.0, 1.0]
+    assert recall["valid_draws"] == 2000
+    assert first["document_cluster_bootstrap"]["unit"].startswith("source PDF")
+
+
+def test_document_bootstrap_is_not_reported_for_one_source_pdf(tmp_path: Path) -> None:
+    gold, candidates = _inputs(
+        tmp_path, [_gold("g1", [10, 10, 30, 30])], [_candidate("p1", [10, 10, 30, 30])]
+    )
+
+    result = score_pdf_detection(
+        gold, candidates, thresholds=(0.5,), bootstrap_draws=100
+    )
+
+    bootstrap = result["threshold_results"][0]["document_cluster_bootstrap"]
+    assert bootstrap["clusters"] == 1
+    assert bootstrap["reason"] == "at least two independent source PDFs are required"
+    assert bootstrap["intervals_95"]["geometry_only"]["recall"] is None
+
+
+@pytest.mark.parametrize("draws", [99, 100_001, True])
+def test_document_bootstrap_rejects_invalid_draw_count(tmp_path: Path, draws) -> None:
+    gold, candidates = _inputs(
+        tmp_path, [_gold("g1", [10, 10, 30, 30])], [_candidate("p1", [10, 10, 30, 30])]
+    )
+
+    with pytest.raises(ValueError, match="bootstrap_draws"):
+        score_pdf_detection(gold, candidates, thresholds=(0.5,), bootstrap_draws=draws)
+
+
+@pytest.mark.parametrize("seed", [-1, 2**32, True])
+def test_document_bootstrap_rejects_invalid_seed(tmp_path: Path, seed) -> None:
+    gold, candidates = _inputs(
+        tmp_path, [_gold("g1", [10, 10, 30, 30])], [_candidate("p1", [10, 10, 30, 30])]
+    )
+
+    with pytest.raises(ValueError, match="bootstrap_seed"):
+        score_pdf_detection(gold, candidates, thresholds=(0.5,), bootstrap_seed=seed)
 
 
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
@@ -346,6 +416,7 @@ def test_explicit_zero_chart_document_is_counted_without_source_details(
 
     assert result["document_count"] == 2
     assert result["explicitly_listed_documents_without_chart_annotations"] == 1
+    assert result["threshold_results"][0]["document_cluster_bootstrap"]["clusters"] == 1
     assert len(result["documents"]) == 2
     assert all("source_pdf" not in row for row in result["documents"])
 
@@ -542,6 +613,10 @@ def test_cli_writes_report_files(
                 "--iou-threshold",
                 "0.5",
                 "0.75",
+                "--bootstrap-draws",
+                "100",
+                "--bootstrap-seed",
+                "9",
                 "--out",
                 str(output),
             ]
@@ -554,3 +629,8 @@ def test_cli_writes_report_files(
         0.5,
         0.75,
     ]
+    assert payload["document_cluster_bootstrap"]["draws"] == 100
+    assert payload["document_cluster_bootstrap"]["seed"] == 9
+    assert (
+        payload["threshold_results"][0]["document_cluster_bootstrap"]["clusters"] == 1
+    )

@@ -67,8 +67,16 @@ extent modes as if they used the same target boxes. Older candidate rows without
 are reported as `unknown`.
 
 The report gives micro precision, recall, F1, and mean IoU for matched pairs. It also gives
-macro page F1, macro document F1, and per-document scores. Groups with no human region and no
-candidate have no region-detection score; the report counts fully empty source PDFs separately.
+macro page F1, macro document F1, and per-document scores. A source-PDF cluster percentile
+bootstrap gives 95% intervals for estimable metrics when at least two independent documents with
+reviewed regions or candidate boxes are available. Each resampled document keeps all its evaluated
+pages and regions together. The default is 2,000 draws with seed `20270101`; use
+`--bootstrap-draws` and `--bootstrap-seed` to change them. Intervals describe resampling
+sensitivity in the reviewed corpus. A small document count can produce unstable intervals. A
+metric that is undefined in any resample has no interval. The bootstrap does not fix incomplete
+or inconsistent annotations.
+Groups with no human region and no candidate have no region-detection score; the report counts
+fully empty source PDFs separately.
 `geometry_only` accepts both MinerU `chart` and `image`
 blocks when their boxes overlap a reviewed chart. `mineru_chart_type_only` accepts only blocks
 that MinerU labels `chart`; its image blocks count as false positives. This shows whether a
@@ -77,8 +85,8 @@ failure comes from box placement or MinerU's block type.
 Rows that describe the same source must point to the same local PDF bytes. The command checks the
 source PDF hashes, page numbers, page rotations, and crop bounds. It does not write paths, source URLs, hashes, text,
 or images to the report. The report can still reveal information through counts, so keep it local
-when source terms or project privacy require it. It does not estimate uncertainty across source
-documents. The reviewed manifest must contain every chart region in each PDF. For a fully reviewed
+when source terms or project privacy require it. The reviewed manifest must contain every chart
+region in each PDF. For a fully reviewed
 PDF with no chart regions and no MinerU proposal, add that PDF with `--source-pdf`. A MinerU
 candidate PDF without reviewed chart boxes must also be listed this way. The scorer rejects
 candidate PDFs that have no reviewed annotations and are not in this explicit inventory.
@@ -93,6 +101,7 @@ uv run chartscope pdf-detect score \
   --gold-manifest ./reviewed-crops.jsonl \
   --candidate-manifest ./mineru-crops.jsonl \
   --source-pdf ./reviewed-no-chart.pdf \
+  --bootstrap-draws 5000 --bootstrap-seed 17 \
   --out ./reports/mineru-detection
 ```
 
