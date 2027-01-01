@@ -65,6 +65,10 @@ def _paired_accuracy(
             "difference_ci_95": None,
             "paired_questions": 0,
             "independent_clusters": 0,
+            "both_correct": 0,
+            "run_a_only_correct": 0,
+            "run_b_only_correct": 0,
+            "both_incorrect": 0,
             "reason": "no matched questions in this slice",
         }
 
@@ -80,6 +84,19 @@ def _paired_accuracy(
     count = len(paired_rows)
     accuracy_a = sum(bool(row_a["correct"]) for row_a, _ in paired_rows) / count
     accuracy_b = sum(bool(row_b["correct"]) for _, row_b in paired_rows) / count
+    both_correct = sum(
+        bool(row_a["correct"]) and bool(row_b["correct"])
+        for row_a, row_b in paired_rows
+    )
+    run_a_only_correct = sum(
+        bool(row_a["correct"]) and not bool(row_b["correct"])
+        for row_a, row_b in paired_rows
+    )
+    run_b_only_correct = sum(
+        not bool(row_a["correct"]) and bool(row_b["correct"])
+        for row_a, row_b in paired_rows
+    )
+    both_incorrect = count - both_correct - run_a_only_correct - run_b_only_correct
     point = accuracy_b - accuracy_a
     intervals: list[float] = []
     reason = None
@@ -144,6 +161,10 @@ def _paired_accuracy(
         "difference_ci_95": interval,
         "paired_questions": count,
         "independent_clusters": cluster_count,
+        "both_correct": both_correct,
+        "run_a_only_correct": run_a_only_correct,
+        "run_b_only_correct": run_b_only_correct,
+        "both_incorrect": both_incorrect,
         "reason": reason,
     }
 
@@ -210,7 +231,7 @@ def compare_runs(
         }
 
     return {
-        "schema_version": "chartscope-paired-run-comparison-v1",
+        "schema_version": "chartscope-paired-run-comparison-v2",
         "protocol_version": metadata_a.get("protocol_version"),
         "split": metadata_a.get("split"),
         "control": metadata_a.get("control"),
@@ -241,7 +262,8 @@ def _fmt(value: Any) -> str:
 
 def comparison_markdown(result: dict[str, Any]) -> str:
     """Render a concise paired comparison report."""
-    interval = result["primary"]["difference_ci_95"]
+    primary = result["primary"]
+    interval = primary["difference_ci_95"]
     interval_text = "not estimable"
     if interval is not None:
         interval_text = f"[{interval[0]:+.3f}, {interval[1]:+.3f}]"
@@ -275,6 +297,15 @@ def comparison_markdown(result: dict[str, Any]) -> str:
         f"| Paired 95% cluster-bootstrap interval | {interval_text} |",
         "",
         "Positive differences favor run B. The interval is descriptive for these matched source clusters.",
+        "",
+        "## Paired outcomes",
+        "",
+        "| Outcome | Questions |",
+        "|---|---:|",
+        f"| Both runs correct | {primary['both_correct']} |",
+        f"| Run A correct only | {primary['run_a_only_correct']} |",
+        f"| Run B correct only | {primary['run_b_only_correct']} |",
+        f"| Both runs incorrect | {primary['both_incorrect']} |",
     ]
     for field, heading in (
         ("task_family", "Task family"),
@@ -286,8 +317,8 @@ def comparison_markdown(result: dict[str, Any]) -> str:
                 "",
                 f"## {heading}",
                 "",
-                "| Slice | A accuracy | B accuracy | B − A | 95% interval | Questions |",
-                "|---|---:|---:|---:|---:|---:|",
+                "| Slice | A accuracy | B accuracy | B − A | 95% interval | A only correct | B only correct | Questions |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|",
             ]
         )
         for name, values in result["slices"][field].items():
@@ -295,7 +326,8 @@ def comparison_markdown(result: dict[str, Any]) -> str:
             ci_text = "not estimable" if ci is None else f"[{ci[0]:+.3f}, {ci[1]:+.3f}]"
             lines.append(
                 f"| {name} | {_fmt(values['run_a_accuracy'])} | {_fmt(values['run_b_accuracy'])} | "
-                f"{_fmt(values['difference_b_minus_a'])} | {ci_text} | {values['paired_questions']} |"
+                f"{_fmt(values['difference_b_minus_a'])} | {ci_text} | {values['run_a_only_correct']} | "
+                f"{values['run_b_only_correct']} | {values['paired_questions']} |"
             )
     lines.extend(
         ["", "## Limits", "", *[f"- {limit}" for limit in result["limits"]], ""]
@@ -386,6 +418,8 @@ def comparison_html(result: dict[str, Any]) -> str:
             f"<td>{formatted(values.get('run_b_accuracy'))}</td>"
             f"<td>{formatted(values.get('difference_b_minus_a'))}</td>"
             f"<td>{text(interval_text(ci))}</td>"
+            f"<td>{text(values.get('run_a_only_correct', 0))}</td>"
+            f"<td>{text(values.get('run_b_only_correct', 0))}</td>"
             f"<td>{text(values.get('paired_questions', 0))}</td>"
             f"<td>{text(values.get('independent_clusters', 0))}</td>"
             "</tr>"
@@ -423,6 +457,7 @@ def comparison_html(result: dict[str, Any]) -> str:
     .run {{ overflow-wrap: anywhere; padding: .65rem .8rem; border-radius: .55rem; background: #f5f7fa; }}
     .run strong {{ display: block; color: #536579; font-size: .75rem; text-transform: uppercase; }}
     .summary {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; }}
+    .outcomes {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; }}
     .metric {{ padding: .8rem; border: 1px solid #dfe5ec; border-radius: .65rem; }}
     .metric span {{ display: block; color: #536579; font-size: .78rem; }}
     .metric strong {{ display: block; margin-top: .2rem; font-size: 1.15rem; overflow-wrap: anywhere; }}
@@ -436,7 +471,7 @@ def comparison_html(result: dict[str, Any]) -> str:
     thead th {{ color: #536579; font-size: .78rem; }}
     .limits {{ margin-bottom: 0; }}
     footer {{ padding: 0 0 2rem; color: #536579; font-size: .85rem; }}
-    @media (max-width: 680px) {{ .summary {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .shell {{ width: min(100% - 1rem, 1100px); }} }}
+    @media (max-width: 680px) {{ .summary, .outcomes {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .shell {{ width: min(100% - 1rem, 1100px); }} }}
   </style>
 </head>
 <body>
@@ -456,11 +491,18 @@ def comparison_html(result: dict[str, Any]) -> str:
         <div class="metric"><span>95% cluster interval</span><strong>{text(interval_text(primary.get("difference_ci_95")))}</strong></div>
       </div>
       <p class="lede">Positive values favor run B. The center line marks no change. Intervals show uncertainty across the included clusters.</p>
+      <h3>Paired outcomes</h3>
+      <div class="outcomes">
+        <div class="metric"><span>Both correct</span><strong>{text(primary.get("both_correct", 0))}</strong></div>
+        <div class="metric"><span>A only correct</span><strong>{text(primary.get("run_a_only_correct", 0))}</strong></div>
+        <div class="metric"><span>B only correct</span><strong>{text(primary.get("run_b_only_correct", 0))}</strong></div>
+        <div class="metric"><span>Both incorrect</span><strong>{text(primary.get("both_incorrect", 0))}</strong></div>
+      </div>
       <div class="plot-wrap"><svg viewBox="0 0 900 {chart_height:g}" role="img" aria-labelledby="plot-title plot-desc"><title id="plot-title">Paired accuracy change by group</title><desc id="plot-desc">Points show run B accuracy minus run A accuracy. Horizontal bars show 95 percent source-cluster bootstrap intervals when estimable. Values to the right of zero favor run B.</desc>{"".join(marks)}</svg></div>
     </section>
     <section aria-labelledby="slices-heading">
       <h2 id="slices-heading">Results by slice</h2>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Group</th><th scope="col">A accuracy</th><th scope="col">B accuracy</th><th scope="col">B − A</th><th scope="col">95% interval</th><th scope="col">Questions</th><th scope="col">Clusters</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Group</th><th scope="col">A accuracy</th><th scope="col">B accuracy</th><th scope="col">B − A</th><th scope="col">95% interval</th><th scope="col">A only correct</th><th scope="col">B only correct</th><th scope="col">Questions</th><th scope="col">Clusters</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table></div>
     </section>
     <section aria-labelledby="limits-heading"><h2 id="limits-heading">Limits</h2><ul class="limits">{limits}</ul></section>
   </main>

@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-01
 
+- Version paired-comparison output as v2 and show outcome counts so reports distinguish answers fixed by run B from regressions.
 - State the actual gallery failure condition for saved report view restoration: no scored row has a matching image.
 - Clarify which saved report files must remain to rebuild the HTML and SVG views without inference, and state the missing-input behavior.
 
