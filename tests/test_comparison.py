@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import shutil
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
-from chartscope.comparison import compare_runs, write_comparison
+from chartscope.comparison import compare_runs, comparison_html, write_comparison
 from chartscope.dataset import dataset_input_sha256, read_jsonl
 from chartscope.inference import run_inference
 
@@ -44,6 +45,31 @@ def test_compare_identical_runs_and_write_report(
         "schema_version"
     ] == ("chartscope-paired-run-comparison-v1")
     assert "Paired 95% cluster-bootstrap interval" in report.read_text()
+    html_report = report.parent / "report.html"
+    assert html_report.is_file()
+    html = html_report.read_text()
+    assert 'role="img"' in html
+    assert "Paired accuracy change by group" in html
+    assert "This page makes no network requests" in html
+    assert "<script" not in html
+
+
+def test_comparison_html_escapes_run_names_and_slice_labels(
+    tmp_path: Path, dataset_dir: Path
+) -> None:
+    run_a, run_b = tmp_path / "run-a", tmp_path / "run-b"
+    run_inference(dataset_dir, run_a, split="dev", backend_name="fixture")
+    shutil.copytree(run_a, run_b)
+    result = compare_runs(dataset_dir, run_a, run_b, draws=20, seed=3)
+    result["run_a"]["model_id"] = '<img src=x onerror="alert(1)">'
+    result["slices"]["style_preset"]["<unsafe>"] = deepcopy(
+        next(iter(result["slices"]["style_preset"].values()))
+    )
+    document = comparison_html(result)
+    assert '<img src=x onerror="alert(1)">' not in document
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in document
+    assert "&lt;unsafe&gt;" in document
+    assert "<script" not in document
 
 
 @pytest.mark.parametrize("field", ["split", "control", "dataset_input_sha256"])
@@ -94,3 +120,22 @@ def test_comparison_output_rejects_symlink_target(
     with pytest.raises(ValueError, match="regular file"):
         write_comparison(result, out)
     assert external.read_text() == "keep"
+
+
+def test_comparison_output_preflights_html_symlink_before_writing(
+    tmp_path: Path, dataset_dir: Path
+) -> None:
+    run_a, run_b = tmp_path / "run-a", tmp_path / "run-b"
+    run_inference(dataset_dir, run_a, split="dev", backend_name="fixture")
+    shutil.copytree(run_a, run_b)
+    result = compare_runs(dataset_dir, run_a, run_b, draws=10)
+    out = tmp_path / "comparison"
+    out.mkdir()
+    external = tmp_path / "external"
+    external.write_text("keep")
+    (out / "report.html").symlink_to(external)
+    with pytest.raises(ValueError, match="regular file"):
+        write_comparison(result, out)
+    assert external.read_text() == "keep"
+    assert not (out / "comparison.json").exists()
+    assert not (out / "report.md").exists()

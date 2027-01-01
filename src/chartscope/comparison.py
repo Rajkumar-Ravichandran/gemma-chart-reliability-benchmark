@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import json
+import math
 import random
 from collections import defaultdict
 from pathlib import Path
@@ -301,13 +303,180 @@ def comparison_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def comparison_html(result: dict[str, Any]) -> str:
+    """Render an offline visual report for a paired run comparison."""
+    primary = result["primary"]
+    rows: list[tuple[str, str, dict[str, Any]]] = [
+        ("Overall", "All paired questions", primary)
+    ]
+    for field, heading in (
+        ("task_family", "Task"),
+        ("chart_family", "Chart family"),
+        ("style_preset", "Visual style"),
+    ):
+        rows.extend(
+            (heading, str(name), values)
+            for name, values in sorted(result["slices"][field].items())
+        )
+
+    def text(value: Any) -> str:
+        return html.escape("not recorded" if value is None else str(value), quote=True)
+
+    def number(value: Any) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        parsed = float(value)
+        return parsed if math.isfinite(parsed) else None
+
+    def formatted(value: Any) -> str:
+        parsed = number(value)
+        return "not estimable" if parsed is None else f"{parsed:+.3f}"
+
+    def interval_text(value: Any) -> str:
+        if not isinstance(value, list) or len(value) != 2:
+            return "not estimable"
+        low, high = number(value[0]), number(value[1])
+        if low is None or high is None:
+            return "not estimable"
+        return f"[{low:+.3f}, {high:+.3f}]"
+
+    plot_left, plot_width = 300.0, 560.0
+    plot_top, row_height = 56.0, 40.0
+    chart_height = plot_top + len(rows) * row_height + 28
+    zero_x = plot_left + plot_width / 2
+    axis = (
+        f'<line x1="{plot_left:g}" y1="34" x2="{plot_left + plot_width:g}" y2="34" '
+        'stroke="#aeb8c5" stroke-width="1" />'
+        f'<line x1="{zero_x:g}" y1="34" x2="{zero_x:g}" y2="{chart_height - 18:g}" '
+        'stroke="#667085" stroke-width="1.5" stroke-dasharray="4 4" />'
+    )
+    axis_labels = "".join(
+        f'<text x="{plot_left + plot_width * (fraction / 2):g}" y="24" text-anchor="middle">{label}</text>'
+        for fraction, label in ((0, "−1.0"), (1, "0"), (2, "+1.0"))
+    )
+    marks = [axis, axis_labels]
+    table_rows = []
+    for index, (group, label, values) in enumerate(rows):
+        y = plot_top + index * row_height
+        delta = number(values.get("difference_b_minus_a"))
+        ci = values.get("difference_ci_95")
+        low = number(ci[0]) if isinstance(ci, list) and len(ci) == 2 else None
+        high = number(ci[1]) if isinstance(ci, list) and len(ci) == 2 else None
+        marks.append(
+            f'<text x="0" y="{y + 4:g}" class="plot-label">{text(group)} · {text(label)}</text>'
+        )
+        if delta is not None:
+            point_x = plot_left + (max(-1.0, min(1.0, delta)) + 1.0) * plot_width / 2
+            if low is not None and high is not None:
+                low_x = plot_left + (max(-1.0, min(1.0, low)) + 1.0) * plot_width / 2
+                high_x = plot_left + (max(-1.0, min(1.0, high)) + 1.0) * plot_width / 2
+                marks.append(
+                    f'<line x1="{low_x:g}" y1="{y:g}" x2="{high_x:g}" y2="{y:g}" '
+                    'stroke="#2867a8" stroke-width="3" stroke-linecap="round" />'
+                )
+            marks.append(
+                f'<circle cx="{point_x:g}" cy="{y:g}" r="5" fill="#143d68">'
+                f"<title>{text(group)} {text(label)}: difference {formatted(delta)}, interval {text(interval_text(ci))}</title>"
+                "</circle>"
+            )
+        table_rows.append(
+            "<tr>"
+            f'<th scope="row">{text(group)} · {text(label)}</th>'
+            f"<td>{formatted(values.get('run_a_accuracy'))}</td>"
+            f"<td>{formatted(values.get('run_b_accuracy'))}</td>"
+            f"<td>{formatted(values.get('difference_b_minus_a'))}</td>"
+            f"<td>{text(interval_text(ci))}</td>"
+            f"<td>{text(values.get('paired_questions', 0))}</td>"
+            f"<td>{text(values.get('independent_clusters', 0))}</td>"
+            "</tr>"
+        )
+
+    run_a = result.get("run_a", {})
+    run_b = result.get("run_b", {})
+
+    def run_label(run: dict[str, Any]) -> str:
+        return " · ".join(
+            text(run.get(key) or "not recorded")
+            for key in ("backend", "model_id", "model_revision", "prompt_version")
+        )
+
+    limits = "".join(f"<li>{text(limit)}</li>" for limit in result.get("limits", []))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChartScope paired run comparison</title>
+  <style>
+    :root {{ color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #202936; background: #f5f7fa; }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; line-height: 1.55; }}
+    .shell {{ width: min(1100px, calc(100% - 2rem)); margin: 0 auto; }}
+    header {{ padding: 2rem 0 1.2rem; }}
+    .eyebrow {{ margin: 0; color: #536579; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }}
+    h1 {{ margin: .35rem 0; font-size: clamp(1.65rem, 4vw, 2.4rem); }}
+    .lede, .limits {{ color: #536579; }}
+    main {{ display: grid; gap: 1rem; padding-bottom: 2rem; }}
+    section {{ min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #d6dee8; border-radius: .9rem; background: white; box-shadow: 0 2px 8px #24364b0a; }}
+    h2 {{ margin: 0 0 .7rem; font-size: 1.2rem; }}
+    .runs {{ display: grid; gap: .5rem; }}
+    .run {{ overflow-wrap: anywhere; padding: .65rem .8rem; border-radius: .55rem; background: #f5f7fa; }}
+    .run strong {{ display: block; color: #536579; font-size: .75rem; text-transform: uppercase; }}
+    .summary {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; }}
+    .metric {{ padding: .8rem; border: 1px solid #dfe5ec; border-radius: .65rem; }}
+    .metric span {{ display: block; color: #536579; font-size: .78rem; }}
+    .metric strong {{ display: block; margin-top: .2rem; font-size: 1.15rem; overflow-wrap: anywhere; }}
+    .plot-wrap {{ overflow-x: auto; }}
+    svg {{ display: block; min-width: 760px; width: 100%; color: #536579; font-size: 12px; }}
+    .plot-label {{ fill: #202936; font-size: 12px; }}
+    .table-wrap {{ overflow-x: auto; }}
+    table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
+    th, td {{ padding: .65rem .55rem; border-bottom: 1px solid #e5eaf0; text-align: right; white-space: nowrap; }}
+    th:first-child {{ text-align: left; white-space: normal; }}
+    thead th {{ color: #536579; font-size: .78rem; }}
+    .limits {{ margin-bottom: 0; }}
+    footer {{ padding: 0 0 2rem; color: #536579; font-size: .85rem; }}
+    @media (max-width: 680px) {{ .summary {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .shell {{ width: min(100% - 1rem, 1100px); }} }}
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <p class="eyebrow">ChartScope · Local benchmark</p>
+    <h1>Paired run comparison</h1>
+    <p class="lede">Run B minus run A on the same chart questions. The interval resamples independent source clusters.</p>
+    <div class="runs"><div class="run"><strong>Run A</strong>{run_label(run_a)}</div><div class="run"><strong>Run B</strong>{run_label(run_b)}</div></div>
+  </header>
+  <main class="shell">
+    <section aria-labelledby="result-heading">
+      <h2 id="result-heading">Primary result</h2>
+      <div class="summary">
+        <div class="metric"><span>Run A accuracy</span><strong>{formatted(primary.get("run_a_accuracy"))}</strong></div>
+        <div class="metric"><span>Run B accuracy</span><strong>{formatted(primary.get("run_b_accuracy"))}</strong></div>
+        <div class="metric"><span>Change (B − A)</span><strong>{formatted(primary.get("difference_b_minus_a"))}</strong></div>
+        <div class="metric"><span>95% cluster interval</span><strong>{text(interval_text(primary.get("difference_ci_95")))}</strong></div>
+      </div>
+      <p class="lede">Positive values favor run B. The center line marks no change. Intervals show uncertainty across the included clusters.</p>
+      <div class="plot-wrap"><svg viewBox="0 0 900 {chart_height:g}" role="img" aria-labelledby="plot-title plot-desc"><title id="plot-title">Paired accuracy change by group</title><desc id="plot-desc">Points show run B accuracy minus run A accuracy. Horizontal bars show 95 percent source-cluster bootstrap intervals when estimable. Values to the right of zero favor run B.</desc>{"".join(marks)}</svg></div>
+    </section>
+    <section aria-labelledby="slices-heading">
+      <h2 id="slices-heading">Results by slice</h2>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Group</th><th scope="col">A accuracy</th><th scope="col">B accuracy</th><th scope="col">B − A</th><th scope="col">95% interval</th><th scope="col">Questions</th><th scope="col">Clusters</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table></div>
+    </section>
+    <section aria-labelledby="limits-heading"><h2 id="limits-heading">Limits</h2><ul class="limits">{limits}</ul></section>
+  </main>
+  <footer class="shell">Generated locally by ChartScope. This page makes no network requests.</footer>
+</body>
+</html>
+"""
+
+
 def write_comparison(result: dict[str, Any], output_dir: str | Path) -> Path:
     """Write comparison JSON and Markdown to a real output directory."""
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     if out.is_symlink() or not out.is_dir():
         raise ValueError("comparison output path must be a real directory")
-    for name in ("comparison.json", "report.md"):
+    for name in ("comparison.json", "report.md", "report.html"):
         target = out / name
         if target.is_symlink() or (target.exists() and not target.is_file()):
             raise ValueError(f"comparison output must be a regular file: {name}")
@@ -319,4 +488,5 @@ def write_comparison(result: dict[str, Any], output_dir: str | Path) -> Path:
     )
     write_text_atomically(out / "comparison.json", payload)
     write_text_atomically(out / "report.md", comparison_markdown(result))
+    write_text_atomically(out / "report.html", comparison_html(result))
     return out / "report.md"
