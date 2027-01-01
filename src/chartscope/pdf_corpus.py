@@ -221,8 +221,9 @@ def _build_pdf_corpus_staged(
 ) -> dict[str, Any]:
     """Render annotated PDF rectangles and write isolated model input/gold files.
 
-    Manifest coordinates use zero-based PDF page indices and unrotated page-point
-    coordinates. PDF files are read locally. Their paths are never written to output.
+    Manifest coordinates use zero-based PDF page indices and page-point coordinates in
+    the PDF's displayed orientation. PDF files are read locally. Their paths are never
+    written to output.
     """
     try:
         import pymupdf
@@ -300,10 +301,6 @@ def _build_pdf_corpus_staged(
                     f"Invalid or excessive page count for crop {record['crop_id']!r}"
                 )
             page = document[record["page_index"]]
-            if page.rotation != 0:
-                raise ValueError(
-                    f"Rotated PDF pages are not supported; rotate the page or correct the PDF first: {record['crop_id']!r}"
-                )
             x0, y0, x1, y1 = map(float, record["bbox_points"])
             rectangle = pymupdf.Rect(x0, y0, x1, y1)
             if not page.rect.contains(rectangle):

@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-31
 
+- Accept rotated source PDF pages by validating and rendering crop boxes in displayed page orientation, and score MinerU proposals in the same coordinate system.
 - Added explicit MinerU body and visual-group crop extents. Group crops include positioned captions and footnotes, with each child box transformed before union on corrected pages. Detection reports name the candidate extent and reject mixed body/group runs.
 - Replaced the tiny, duplicate SVG overview in the HTML report with a responsive visual-style accuracy chart. Keep the full SVG summary available as a separate linked artifact.
 - Map MinerU corrected-page chart boxes back to source PDF coordinates with the published page transform. Clip boxes to the source page and reject malformed or singular transforms.

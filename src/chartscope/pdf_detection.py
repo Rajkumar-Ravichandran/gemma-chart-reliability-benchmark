@@ -531,7 +531,7 @@ def score_pdf_detection(
         "task": "pdf_chart_region_detection",
         "candidate_crop_extent": next(iter(candidate_crop_extents)) if len(candidate_crop_extents) == 1 else "unknown",
         "matching": "maximum-cardinality one-to-one bipartite matching, then maximum total IoU; ties use stable crop_id order; edges require IoU >= threshold",
-        "coordinate_system": "unrotated PDF page points; page_index is zero-based",
+        "coordinate_system": "PDF page points in displayed orientation; page_index is zero-based",
         "candidate_edge_tolerance_points": MINERU_PAGE_ROUNDING_TOLERANCE_PT,
         "documents_are_grouped_by": "source PDF SHA-256 (digest not written to report)",
         "document_count": len(document_hashes),
@@ -569,10 +569,6 @@ def _pdf_page_dimensions(path: Path) -> dict[int, tuple[float, float]]:
                 raise ValueError("Source is not a PDF")
             dimensions = {}
             for page_index, page in enumerate(document):
-                if page.rotation != 0:
-                    raise ValueError(
-                        f"Source PDF page {page_index} is rotated; detection scoring requires unrotated pages"
-                    )
                 dimensions[page_index] = (
                     float(page.rect.width),
                     float(page.rect.height),
