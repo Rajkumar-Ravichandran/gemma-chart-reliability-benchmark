@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-01
 
+- State the actual gallery failure condition for saved report view restoration: no scored row has a matching image.
 - Clarify which saved report files must remain to rebuild the HTML and SVG views without inference, and state the missing-input behavior.
 
 - Add an offline HTML view for paired run comparisons. It plots run B minus run A with source-cluster intervals and shows slice counts, run details, and interpretation limits.

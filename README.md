@@ -31,7 +31,7 @@ If you use pip, install the development extra with `python -m pip install -e '.[
 
 Open `./artifacts/offline-demo/report-oracle/report.html` for a responsive, offline overview with the scorecard and example gallery. Keep the report folder together so its local images and data links work. Open `report.md` for the full metric definitions, tables, and interpretation limits. This preview uses the source-data oracle to show a complete report with known answers. The report labels this result as an upper bound. It reads source answers and is not model evidence or comparable to image-only inference. Use `chartscope run --backend fixture` to check the all-abstaining pipeline fixture.
 
-If you remove `report.html` or `summary.svg` to save space, keep the report folder's `metrics.json`, `scored_examples.jsonl`, `report.md`, and `gallery/` directory. These files are the inputs for view restoration. The command rebuilds both views from the saved results. It does not run inference or change the saved scores. It fails if a required input or a matching gallery image is missing.
+If you remove `report.html` or `summary.svg` to save space, keep the report folder's `metrics.json`, `scored_examples.jsonl`, `report.md`, and `gallery/` directory. These files are the inputs for view restoration. The command rebuilds both views from the saved results. It does not run inference or change the saved scores. It fails if a required input is missing or if no scored row has a matching gallery image.
 
 ```bash
 chartscope render-saved-report --report ./docs/evaluations/my-run
