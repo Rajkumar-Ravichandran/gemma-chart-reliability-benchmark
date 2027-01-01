@@ -47,7 +47,7 @@ chartscope compare --data ./artifacts/data \
   --out ./artifacts/comparison
 ```
 
-The command writes `comparison.json` and `report.md`. New runs record a SHA-256 hash of the protocol, model-input manifest, and referenced images. The hash excludes gold labels. Older runs without this hash remain scoreable, but they cannot be compared by this command until you rerun them.
+The command writes `comparison.json`, `report.md`, and an offline `report.html`. The HTML report plots the paired accuracy change and source-cluster interval for the overall result and each slice. Positive values favor run B. It makes no network requests. New runs record a SHA-256 hash of the protocol, model-input manifest, and referenced images. The hash excludes gold labels. Older runs without this hash remain scoreable, but they cannot be compared by this command until you rerun them.
 
 ### Test transfer to an independent chart layout
 
