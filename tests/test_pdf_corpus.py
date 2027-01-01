@@ -26,6 +26,19 @@ def _pdf(path: Path, *, rotation: int = 0) -> None:
     document.close()
 
 
+def _rotated_red_chart_pdf(path: Path, rotation: int) -> list[float]:
+    pymupdf = _pymupdf()
+    document = pymupdf.open()
+    page = document.new_page(width=360, height=240)
+    page.draw_rect(pymupdf.Rect(20, 20, 160, 200), fill=(1, 0, 0), color=(1, 0, 0))
+    page.set_rotation(rotation)
+    displayed = pymupdf.Rect(20, 20, 160, 200) * page.rotation_matrix
+    bbox = [displayed.x0, displayed.y0, displayed.x1, displayed.y1]
+    document.save(path)
+    document.close()
+    return bbox
+
+
 def _record(crop_id: str, source_pdf: str, split: str = "eval") -> dict:
     return {
         "crop_id": crop_id,
@@ -132,14 +145,25 @@ def test_pdf_corpus_rejects_document_leakage_across_splits(tmp_path: Path) -> No
         build_pdf_corpus(manifest, tmp_path / "data")
 
 
-def test_pdf_corpus_rejects_rotated_page_with_clear_message(tmp_path: Path) -> None:
+@pytest.mark.parametrize("rotation", [90, 180, 270])
+def test_pdf_corpus_renders_rotated_crop_in_display_coordinates(
+    tmp_path: Path, rotation: int
+) -> None:
     source = tmp_path / "rotated.pdf"
-    _pdf(source, rotation=90)
-    manifest = _manifest(
-        tmp_path / "manifest.jsonl", [_record("rotated-chart", source.name)]
-    )
-    with pytest.raises(ValueError, match="Rotated PDF pages are not supported"):
-        build_pdf_corpus(manifest, tmp_path / "data")
+    bbox = _rotated_red_chart_pdf(source, rotation)
+    record = _record(f"rotated-{rotation}", source.name)
+    record["bbox_points"] = bbox
+    manifest = _manifest(tmp_path / "manifest.jsonl", [record])
+
+    build_pdf_corpus(manifest, tmp_path / "data")
+
+    from PIL import Image
+
+    crop = Image.open(
+        tmp_path / "data/images/eval" / f"rotated-{rotation}.png"
+    ).convert("RGB")
+    assert crop.size == (round((bbox[2] - bbox[0]) * 2), round((bbox[3] - bbox[1]) * 2))
+    assert crop.getpixel((crop.width // 2, crop.height // 2)) == (255, 0, 0)
 
 
 def test_failed_pdf_corpus_build_leaves_output_directory_empty(tmp_path: Path) -> None:

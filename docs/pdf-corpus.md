@@ -23,7 +23,8 @@ accuracy.
 
 ChartScope does not install or run MinerU. Run MinerU separately and export Middle JSON 2.1 with
 its `docvortex_layout` page dimensions. ChartScope reads the local JSON and PDF only. It does not
-send either file to a service. Current PDF corpus building requires unrotated source pages. Check
+send either file to a service. Crop coordinates use the displayed page orientation, including
+each PDF page's rotation. MinerU layout dimensions and boxes must use the same orientation. Check
 the source document terms before you share the manifest, crops, or benchmark data.
 
 ```sh
@@ -126,7 +127,8 @@ Required fields:
 - `redistribution_status`: `allowed`, `not_allowed`, or `unknown`.
 - `split`: `dev` or `eval`.
 - `page_index`: zero-based page number.
-- `bbox_points`: `[x0, y0, x1, y1]` in page points. The page must have zero rotation.
+- `bbox_points`: `[x0, y0, x1, y1]` in displayed page points. Page rotation is included in the
+  coordinate system. For a rotated page, use its displayed width and height.
 - `chart_family`: a label used to group evaluation results.
 - `questions`: a list of `{ "id", "text" }` objects.
 - `answers`: one answer object per question ID. Each object has `answer`, `answer_type` (`category` or `numeric`), `task_family`, and a short `evidence` note.

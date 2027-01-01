@@ -17,10 +17,18 @@ from chartscope.pdf_detection import (
 )
 
 
-def _pdf(path: Path, *, marker: str = "a", page_count: int = 1) -> Path:
+def _pdf(
+    path: Path,
+    *,
+    marker: str = "a",
+    page_count: int = 1,
+    rotation: int = 0,
+    page_size: tuple[float, float] = (100, 100),
+) -> Path:
     document = pymupdf.open()
     for _ in range(page_count):
-        document.new_page(width=100, height=100)
+        page = document.new_page(width=page_size[0], height=page_size[1])
+        page.set_rotation(rotation)
     document.set_metadata({"title": marker})
     document.save(path)
     document.close()
@@ -86,12 +94,23 @@ def _write_jsonl(path: Path, rows: list[dict]) -> Path:
 
 
 def _inputs(
-    tmp_path: Path, gold: list[dict], candidates: list[dict], *, page_count: int = 1
+    tmp_path: Path,
+    gold: list[dict],
+    candidates: list[dict],
+    *,
+    page_count: int = 1,
+    rotation: int = 0,
+    page_size: tuple[float, float] = (100, 100),
 ) -> tuple[Path, Path]:
     gold_dir, candidate_dir = tmp_path / "gold", tmp_path / "candidates"
     gold_dir.mkdir()
     candidate_dir.mkdir()
-    source = _pdf(gold_dir / "source.pdf", page_count=page_count)
+    source = _pdf(
+        gold_dir / "source.pdf",
+        page_count=page_count,
+        rotation=rotation,
+        page_size=page_size,
+    )
     (candidate_dir / "source.pdf").write_bytes(source.read_bytes())
     return _write_jsonl(gold_dir / "manifest.jsonl", gold), _write_jsonl(
         candidate_dir / "manifest.jsonl", candidates
@@ -113,6 +132,29 @@ def test_exact_match_scores_one_true_positive(tmp_path: Path) -> None:
     assert score_pdf_detection(gold, candidates, thresholds=(0.5,))[
         "candidate_crop_extent"
     ] == "unknown"
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_detection_scores_rotated_pages_in_display_coordinates(
+    tmp_path: Path, rotation: int
+) -> None:
+    box = [10, 10, 70, 50]
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", box)],
+        [_candidate("p1", box)],
+        rotation=rotation,
+        page_size=(100, 80),
+    )
+
+    result = score_pdf_detection(gold, candidates, thresholds=(0.5,))
+
+    metrics = result["threshold_results"][0]["geometry_only"]
+    assert metrics["true_positives"] == 1
+    assert metrics["f1"] == 1.0
+    assert result["coordinate_system"] == (
+        "PDF page points in displayed orientation; page_index is zero-based"
+    )
 
 
 def test_detection_report_records_group_crop_extent(tmp_path: Path) -> None:

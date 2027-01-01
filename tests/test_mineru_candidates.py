@@ -28,7 +28,11 @@ def _block(block_type: str, index: int, body_bbox: list[float]) -> dict:
 
 
 def _middle_json(
-    path: Path, *, blocks: list[dict] | None = None, page_index: int = 4
+    path: Path,
+    *,
+    blocks: list[dict] | None = None,
+    page_index: int = 4,
+    layout_dimensions: tuple[int, int] = (600, 800),
 ) -> Path:
     document = {
         "schema": "docvortex.middle",
@@ -40,7 +44,13 @@ def _middle_json(
         "extensions": {
             "docvortex_layout": {
                 "version": 1,
-                "pages": [{"page_idx": page_index, "width_pt": 600, "height_pt": 800}],
+                "pages": [
+                    {
+                        "page_idx": page_index,
+                        "width_pt": layout_dimensions[0],
+                        "height_pt": layout_dimensions[1],
+                    }
+                ],
             }
         },
         "is_full_document": True,
@@ -112,6 +122,30 @@ def test_mineru_template_uses_body_bbox_and_keeps_answers_unannotated(
     assert rows[0]["questions"] == []
     assert rows[0]["answers"] == {}
     assert rows[0]["chart_family"] == ""
+
+
+def test_rotated_page_uses_mineru_display_orientation_dimensions(
+    tmp_path: Path,
+) -> None:
+    source_dir = tmp_path / "rotated-source"
+    source_dir.mkdir()
+    source = source_dir / "rotated.pdf"
+    pymupdf = pytest.importorskip("pymupdf")
+    document = pymupdf.open()
+    page = document.new_page(width=360, height=240)
+    page.set_rotation(90)
+    document.save(source)
+    document.close()
+    middle = _middle_json(
+        source_dir / "middle.json",
+        blocks=[_block("chart", 2, [0.1, 0.2, 0.5, 0.6])],
+        page_index=0,
+        layout_dimensions=(240, 360),
+    )
+
+    rows = _rows(middle, source, source_dir / "manifest.jsonl")
+
+    assert rows[0]["bbox_points"] == [24.0, 72.0, 120.0, 216.0]
 
 
 def test_group_extent_includes_positioned_caption_and_footnote(tmp_path: Path) -> None:
