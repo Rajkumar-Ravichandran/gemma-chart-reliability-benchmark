@@ -875,3 +875,54 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     write_text_atomically(out / "report.html", _html_report(scored, gallery_rows, gold_by_id))
     return report_path
 
+
+def write_saved_report_views(output_dir: str | Path) -> tuple[Path, Path]:
+    """Rebuild the HTML and SVG views from saved report data without rescoring."""
+    out = Path(output_dir)
+    if out.is_symlink() or not out.is_dir():
+        raise ValueError("saved report path must be a real directory")
+    for name in ("metrics.json", "scored_examples.jsonl", "report.md", "gallery"):
+        source = out / name
+        if source.is_symlink():
+            raise ValueError(f"saved report input must not be a symlink: {name}")
+        if not source.exists():
+            raise ValueError(f"saved report is missing {name}")
+        if name != "gallery" and not source.is_file():
+            raise ValueError(f"saved report input must be a regular file: {name}")
+    gallery_dir = out / "gallery"
+    if gallery_dir.is_symlink() or not gallery_dir.is_dir():
+        raise ValueError("saved report gallery path must be a real directory")
+    for name in ("report.html", "summary.svg"):
+        target = out / name
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise ValueError(f"saved report output must be a regular file: {name}")
+
+    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    rows = [
+        json.loads(line)
+        for line in (out / "scored_examples.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if not isinstance(metrics, dict) or not isinstance(metrics.get("run"), dict):
+        raise ValueError("saved report metrics have an invalid structure")
+    if not isinstance(metrics.get("overall"), dict) or not isinstance(metrics.get("slices"), dict):
+        raise ValueError("saved report metrics have an invalid structure")
+    scored = {**metrics, "rows": rows}
+    gallery_rows = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("example_id"), str):
+            raise ValueError("saved report contains an invalid scored row")
+        image = gallery_dir / _gallery_filename(row["example_id"])
+        if image.is_file() and not image.is_symlink():
+            gallery_rows.append((row, image))
+    if not gallery_rows:
+        raise ValueError("saved report has no gallery images that match its scored rows")
+
+    svg_path = out / "summary.svg"
+    html_path = out / "report.html"
+    svg_text = _summary_svg(scored)
+    html_text = _html_report(scored, gallery_rows, {})
+    write_text_atomically(svg_path, svg_text)
+    write_text_atomically(html_path, html_text)
+    return html_path, svg_path
+

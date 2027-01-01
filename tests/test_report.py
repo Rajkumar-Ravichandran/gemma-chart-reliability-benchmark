@@ -4,9 +4,10 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from chartscope import report as report_module
 from chartscope.cli import main
 from chartscope.inference import run_inference, run_oracle
-from chartscope.report import _chart_alt_text, write_report
+from chartscope.report import _chart_alt_text, write_report, write_saved_report_views
 from chartscope.scoring import score_run
 
 
@@ -102,6 +103,52 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
+
+
+def test_saved_report_views_rebuild_without_changing_scored_results(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+    metrics_before = (report_dir / "metrics.json").read_bytes()
+    rows_before = (report_dir / "scored_examples.jsonl").read_bytes()
+    (report_dir / "report.html").unlink()
+    (report_dir / "summary.svg").unlink()
+
+    html_path, summary_path = write_saved_report_views(report_dir)
+
+    assert html_path.is_file() and summary_path.is_file()
+    assert (report_dir / "metrics.json").read_bytes() == metrics_before
+    assert (report_dir / "scored_examples.jsonl").read_bytes() == rows_before
+    html_report = html_path.read_text()
+    assert 'href="report.md"' in html_report
+    assert 'src="gallery/' in html_report
+    assert "Pipeline fixture" in html_report
+
+
+def test_saved_report_views_render_both_outputs_before_replacing_files(
+    dataset_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+    html_path = report_dir / "report.html"
+    summary_path = report_dir / "summary.svg"
+    html_path.write_text("keep-html", encoding="utf-8")
+    summary_path.write_text("keep-svg", encoding="utf-8")
+
+    def fail_html(*_args: object, **_kwargs: object) -> str:
+        raise ValueError("invalid nested report data")
+
+    monkeypatch.setattr(report_module, "_html_report", fail_html)
+    with pytest.raises(ValueError, match="invalid nested report data"):
+        write_saved_report_views(report_dir)
+
+    assert html_path.read_text() == "keep-html"
+    assert summary_path.read_text() == "keep-svg"
 
 
 def test_html_report_labels_breakdown_cells_for_narrow_layouts(

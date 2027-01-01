@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="color-scheme" content="light">
+  <title>ChartScope evaluation report</title>
+  <style>
+    :root { color-scheme: light; --ink: #172033; --muted: #536176; --line: #dbe2ec; --paper: #ffffff; --wash: #f5f7fb; --blue: #315ce8; --blue-soft: #eaf0ff; --amber: #fff5dc; --amber-line: #e9c565; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--wash); font: 16px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    a { color: #2149c8; text-underline-offset: .18em; }
+    a:focus-visible, [tabindex="0"]:focus-visible { outline: 3px solid #123ba9; outline-offset: 3px; }
+    .skip-link { position: absolute; left: 1rem; top: -5rem; z-index: 2; padding: .65rem 1rem; background: white; border: 2px solid var(--blue); border-radius: .5rem; }
+    .skip-link:focus { top: 1rem; }
+    .shell { width: min(1160px, calc(100% - 2rem)); margin: 0 auto; }
+    header { padding: 2.4rem 0 1.5rem; }
+    .eyebrow { margin: 0 0 .4rem; color: var(--blue); font-size: .76rem; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08; letter-spacing: -.04em; }
+    .lede { max-width: 68ch; margin: .8rem 0 1.1rem; color: var(--muted); }
+    .links { display: flex; flex-wrap: wrap; gap: .6rem 1.1rem; font-size: .92rem; }
+    main { padding-bottom: 4rem; }
+    .panel { margin: 1rem 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); box-shadow: 0 4px 16px rgb(23 32 51 / 4%); }
+    .notice { margin: 1rem 0; padding: .9rem 1rem; border: 1px solid var(--amber-line); border-radius: .7rem; background: var(--amber); color: #3b2d0b; }
+    .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+    .metric-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; }
+    .metric-card h3 { margin: 0; color: var(--muted); font-size: .83rem; font-weight: 650; }
+    .metric-card .metric { margin: .25rem 0; color: var(--blue); font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 750; letter-spacing: -.04em; }
+    .metric-card p:last-child { margin: .25rem 0 0; color: var(--muted); font-size: .83rem; }
+    .chart { margin: 1.2rem 0 0; padding: .5rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }
+    .chart img { display: block; width: 100%; height: auto; }
+    .section-heading { margin: 0 0 1rem; font-size: clamp(1.25rem, 3vw, 1.65rem); letter-spacing: -.025em; }
+    .subheading { margin: 1.3rem 0 .6rem; font-size: 1.05rem; }
+    .meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 1.2rem 0 0; }
+    .meta div { padding: .75rem .9rem; border-radius: .7rem; background: var(--wash); min-width: 0; }
+    dt { color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    dd { margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 600; }
+    .ci { margin: .85rem 0 0; color: var(--muted); font-size: .92rem; }
+    .accuracy-chart { display: grid; gap: .65rem; margin: 1.2rem 0 0; padding: 0; list-style: none; }
+    .accuracy-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(3rem, 1fr) 3.5rem; gap: .75rem; align-items: center; }
+    .accuracy-label { overflow-wrap: anywhere; font-size: .9rem; font-weight: 650; }
+    .accuracy-track { display: block; height: .7rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }
+    .accuracy-fill { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+    .accuracy-value { text-align: right; font-size: .9rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .7rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+    th, td { padding: .7rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+    thead th { background: var(--wash); color: var(--muted); font-size: .78rem; }
+    tbody th { font-weight: 650; }
+    .cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .case-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }
+    .case-card img { display: block; width: 100%; max-height: 360px; object-fit: contain; background: #f8f9fb; }
+    .case-copy { padding: 1rem; }
+    .case-tag { margin: 0 0 .35rem; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .case-copy h3 { margin: 0 0 .8rem; overflow-wrap: anywhere; font-size: 1rem; }
+    .case-copy dl { display: grid; gap: .55rem; margin: 0; }
+    .case-copy dl div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .6rem; }
+    .case-copy dd { font-weight: 500; }
+    .empty, .limits { color: var(--muted); }
+    footer { padding: 1.1rem 0 2rem; color: var(--muted); font-size: .85rem; }
+    @media (max-width: 760px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cases { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) {
+      .table-scroll { overflow: visible; border: 0; }
+      table, tbody { display: block; width: 100%; }
+      thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      tbody { display: grid; gap: .65rem; }
+      tbody tr { display: block; padding: .45rem .75rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
+      tbody th { display: block; padding: .35rem 0 .55rem; border-bottom: 1px solid var(--line); white-space: normal; }
+      tbody td { display: grid; grid-template-columns: minmax(5.5rem, .8fr) minmax(0, 1.2fr); gap: .75rem; padding: .4rem 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+      tbody td::before { content: attr(data-label); color: var(--muted); font-size: .78rem; font-weight: 650; text-align: left; }
+    }
+    @media (max-width: 420px) { .shell { width: min(calc(100% - 1rem), 1160px); } .metric-grid { gap: .5rem; } .metric-card { padding: .75rem; } .meta { gap: .5rem; } .case-copy dl div { grid-template-columns: 5rem minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to report</a>
+  <header class="shell">
+    <p class="eyebrow">ChartScope · Local benchmark</p>
+    <h1>Evaluation report</h1>
+    <p class="lede">A concise view of chart-reading results, with the full audit trail and per-example scores available alongside this page.</p>
+    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a></nav>
+    
+  </header>
+  <main id="main" class="shell">
+    <section class="panel" aria-labelledby="overview-title">
+      <h2 id="overview-title" class="section-heading">Overview</h2>
+      <div class="metric-grid"><article class="metric-card"><h3>All-answer accuracy</h3><p class="metric">33.7%</p><p>Includes required abstentions.</p></article>
+<article class="metric-card"><h3>Attempted accuracy</h3><p class="metric">24.5%</p><p>Correct answers among attempted answers.</p></article>
+<article class="metric-card"><h3>Answer coverage</h3><p class="metric">87.8%</p><p>Share of questions with an answer.</p></article>
+<article class="metric-card"><h3>Valid responses</h3><p class="metric">100.0%</p><p>Share that passed response parsing.</p></article></div>
+      <p class="ci"><strong>95% source-cluster interval for all-answer accuracy:</strong> 0.322 to 0.348</p>
+      <h3 class="subheading">Accuracy by visual style</h3>
+      <p class="ci">All-question accuracy, including required abstentions. The full comparison table follows below.</p>
+      <ul class="accuracy-chart" aria-label="Accuracy by visual style"><li class="accuracy-row"><span class="accuracy-label">eval_reference</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 31.11%"></span></span><span class="accuracy-value">31.1%</span></li><li class="accuracy-row"><span class="accuracy-label">irrelevant_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 33.33%"></span></span><span class="accuracy-value">33.3%</span></li><li class="accuracy-row"><span class="accuracy-label">target_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 36.67%"></span></span><span class="accuracy-value">36.7%</span></li></ul>
+      <h3 class="subheading">Run details</h3>
+      <dl class="meta"><div><dt>Backend</dt><dd>mlx-gemma-4-e4b-it-4bit</dd></div>
+<div><dt>Control</dt><dd>image</dd></div>
+<div><dt>Split</dt><dd>answerability</dd></div>
+<div><dt>Charts</dt><dd>90</dd></div>
+<div><dt>Answers</dt><dd>270</dd></div>
+<div><dt>Model</dt><dd>mlx-community/gemma-4-e4b-it-4bit</dd></div></dl>
+    </section>
+    <section class="panel" aria-labelledby="breakdown-title">
+      <h2 id="breakdown-title" class="section-heading">Performance breakdown</h2>
+      <section class="report-section"><h3>Task performance</h3><div class="table-scroll" role="region" aria-label="Task performance table" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Answers</th><th scope="col">Accuracy</th><th scope="col">Coverage</th><th scope="col">Numeric MAE</th></tr></thead><tbody><tr><th scope="row">answerability</th><td data-label="Answers">270</td><td data-label="Accuracy">33.7%</td><td data-label="Coverage">87.8%</td><td data-label="Numeric MAE">8.625</td></tr></tbody></table></div></section>
+      <section class="report-section"><h3>Visual style performance</h3><div class="table-scroll" role="region" aria-label="Visual style performance table" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Answers</th><th scope="col">Accuracy</th><th scope="col">Coverage</th><th scope="col">Numeric MAE</th></tr></thead><tbody><tr><th scope="row">eval_reference</th><td data-label="Answers">90</td><td data-label="Accuracy">31.1%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.317</td></tr><tr><th scope="row">irrelevant_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">33.3%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.933</td></tr><tr><th scope="row">target_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">36.7%</td><td data-label="Coverage">63.3%</td><td data-label="Numeric MAE">—</td></tr></tbody></table></div></section>
+    </section>
+    <section class="panel" aria-labelledby="examples-title">
+      <h2 id="examples-title" class="section-heading">Example answers</h2>
+      <p class="lede">The gallery contains a deterministic sample of correct and incorrect answers. Use the Markdown report for full metric definitions and interpretation limits.</p>
+      <div class="cases"><article class="case-card"><img src="gallery/answerability-bar-0200-intact-36bbb9d2ed.png" alt="Bar chart for answerability task (answerability-bar-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Incorrect</p><h3>What y-value is plotted at position A?</h3><dl><div><dt>Expected</dt><dd>100.0</dd></div><div><dt>Predicted</dt><dd>90</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-bar-0200-intact-36bbb9d2ed.png" alt="Bar chart for answerability task (answerability-bar-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>A</dd></div><div><dt>Predicted</dt><dd>A</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-bar-0200-intact-36bbb9d2ed.png" alt="Bar chart for answerability task (answerability-bar-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>84.0</dd></div><div><dt>Predicted</dt><dd>50</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-bar-0200-irrelevant_missing-dad0f0418e.png" alt="Bar chart for answerability task (answerability-bar-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Incorrect</p><h3>What y-value is plotted at position A?</h3><dl><div><dt>Expected</dt><dd>100.0</dd></div><div><dt>Predicted</dt><dd>90</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-bar-0200-irrelevant_missing-dad0f0418e.png" alt="Bar chart for answerability task (answerability-bar-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>A</dd></div><div><dt>Predicted</dt><dd>A</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-bar-0200-irrelevant_missing-dad0f0418e.png" alt="Bar chart for answerability task (answerability-bar-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · bar · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>84.0</dd></div><div><dt>Predicted</dt><dd>70</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-intact-7de18a513d.png" alt="Line chart for answerability task (answerability-line-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Incorrect</p><h3>What y-value is plotted at position C?</h3><dl><div><dt>Expected</dt><dd>92.0</dd></div><div><dt>Predicted</dt><dd>88</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-intact-7de18a513d.png" alt="Line chart for answerability task (answerability-line-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>C</dd></div><div><dt>Predicted</dt><dd>C</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-intact-7de18a513d.png" alt="Line chart for answerability task (answerability-line-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>73.0</dd></div><div><dt>Predicted</dt><dd>70</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-irrelevant_missing-730161f837.png" alt="Line chart for answerability task (answerability-line-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Incorrect</p><h3>What y-value is plotted at position C?</h3><dl><div><dt>Expected</dt><dd>92.0</dd></div><div><dt>Predicted</dt><dd>88</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-irrelevant_missing-730161f837.png" alt="Line chart for answerability task (answerability-line-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>C</dd></div><div><dt>Predicted</dt><dd>C</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-line-0200-irrelevant_missing-730161f837.png" alt="Line chart for answerability task (answerability-line-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · line · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>73.0</dd></div><div><dt>Predicted</dt><dd>68</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-intact-df16ce29bf.png" alt="Scatter chart for answerability task (answerability-scatter-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Incorrect</p><h3>What y-value is plotted at position 1?</h3><dl><div><dt>Expected</dt><dd>93.0</dd></div><div><dt>Predicted</dt><dd>88</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-intact-df16ce29bf.png" alt="Scatter chart for answerability task (answerability-scatter-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>1</dd></div><div><dt>Predicted</dt><dd>1</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-intact-df16ce29bf.png" alt="Scatter chart for answerability task (answerability-scatter-0200-intact)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>64.0</dd></div><div><dt>Predicted</dt><dd>71</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-irrelevant_missing-883f59ee0a.png" alt="Scatter chart for answerability task (answerability-scatter-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Incorrect</p><h3>What y-value is plotted at position 1?</h3><dl><div><dt>Expected</dt><dd>93.0</dd></div><div><dt>Predicted</dt><dd>88</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-irrelevant_missing-883f59ee0a.png" alt="Scatter chart for answerability task (answerability-scatter-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Correct</p><h3>Which position has the highest y-value?</h3><dl><div><dt>Expected</dt><dd>1</dd></div><div><dt>Predicted</dt><dd>1</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article>
+<article class="case-card"><img src="gallery/answerability-scatter-0200-irrelevant_missing-883f59ee0a.png" alt="Scatter chart for answerability task (answerability-scatter-0200-irrelevant_missing)." loading="lazy"><div class="case-copy"><p class="case-tag">answerability · scatter · Incorrect</p><h3>What is the difference between the highest and lowest y-values?</h3><dl><div><dt>Expected</dt><dd>64.0</dd></div><div><dt>Predicted</dt><dd>88</dd></div><div><dt>Confidence</dt><dd>1.0</dd></div></dl></div></article></div>
+    </section>
+    <section class="panel" aria-labelledby="limits-title">
+      <h2 id="limits-title" class="section-heading">Interpretation</h2>
+      <p class="limits">This benchmark measures its declared chart families, tasks, visual styles, and evaluation split. It does not establish performance on all real-world charts. Confidence and bootstrap intervals have the limits stated in the full report.</p>
+    </section>
+  </main>
+  <footer class="shell">Generated locally by ChartScope. This page makes no network requests.</footer>
+</body>
+</html>

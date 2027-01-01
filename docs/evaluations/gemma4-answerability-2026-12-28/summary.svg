@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 438" width="1000" height="438" role="img" aria-labelledby="summary-title summary-desc">
+<title id="summary-title">ChartScope benchmark summary</title>
+<desc id="summary-desc">Overall answer accuracy, attempted accuracy, coverage, and response validity, followed by accuracy for each evidence condition.</desc>
+<rect width="1000" height="438" rx="20" fill="#f5f7fb"/>
+<text x="36" y="48" fill="#172033" font-size="25" font-weight="700" font-family="system-ui, sans-serif">Benchmark at a glance</text>
+<text x="36" y="76" fill="#536176" font-size="14" font-family="system-ui, sans-serif">mlx-gemma-4-e4b-it-4bit · answerability split</text>
+<rect x="36" y="96" width="217" height="116" rx="12" fill="#ffffff" stroke="#dbe2ec"/>
+<text x="52" y="124" fill="#536176" font-size="13" font-weight="600" font-family="system-ui, sans-serif">All-answer accuracy</text>
+<text x="52" y="160" fill="#172033" font-size="27" font-weight="700" font-family="system-ui, sans-serif">34%</text>
+<rect x="52" y="198" width="185" height="5" rx="2.5" fill="#e7ecf3"/>
+<text x="52" y="183" fill="#68758a" font-size="10" font-family="system-ui, sans-serif">95% cluster CI: 32% to 35%</text>
+<rect x="52" y="198" width="62.35" height="5" rx="2.5" fill="#315ce8"/>
+<rect x="273" y="96" width="217" height="116" rx="12" fill="#ffffff" stroke="#dbe2ec"/>
+<text x="289" y="124" fill="#536176" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Attempted accuracy</text>
+<text x="289" y="160" fill="#172033" font-size="27" font-weight="700" font-family="system-ui, sans-serif">24%</text>
+<rect x="289" y="198" width="185" height="5" rx="2.5" fill="#e7ecf3"/>
+<rect x="289" y="198" width="45.27" height="5" rx="2.5" fill="#315ce8"/>
+<rect x="510" y="96" width="217" height="116" rx="12" fill="#ffffff" stroke="#dbe2ec"/>
+<text x="526" y="124" fill="#536176" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Answer coverage</text>
+<text x="526" y="160" fill="#172033" font-size="27" font-weight="700" font-family="system-ui, sans-serif">88%</text>
+<rect x="526" y="198" width="185" height="5" rx="2.5" fill="#e7ecf3"/>
+<rect x="526" y="198" width="162.39" height="5" rx="2.5" fill="#315ce8"/>
+<rect x="747" y="96" width="217" height="116" rx="12" fill="#ffffff" stroke="#dbe2ec"/>
+<text x="763" y="124" fill="#536176" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Valid responses</text>
+<text x="763" y="160" fill="#172033" font-size="27" font-weight="700" font-family="system-ui, sans-serif">100%</text>
+<rect x="763" y="198" width="185" height="5" rx="2.5" fill="#e7ecf3"/>
+<rect x="763" y="198" width="185.00" height="5" rx="2.5" fill="#315ce8"/>
+<text x="36" y="246" fill="#172033" font-size="17" font-weight="700" font-family="system-ui, sans-serif">Accuracy by evidence condition</text>
+<text x="36" y="268" fill="#68758a" font-size="12" font-family="system-ui, sans-serif">Bars show all-answer accuracy, including required abstentions.</text>
+<text x="36" y="302" fill="#263349" font-size="13" font-family="system-ui, sans-serif">intact</text>
+<text x="172" y="302" fill="#68758a" font-size="11" font-family="system-ui, sans-serif">n=90</text>
+<rect x="235" y="286" width="650" height="22" rx="6" fill="#e7ecf3"/>
+<text x="905" y="302" fill="#263349" font-size="13" font-weight="600" font-family="system-ui, sans-serif">31%</text>
+<rect x="235" y="286" width="202.22" height="22" rx="6" fill="#315ce8"/>
+<text x="36" y="346" fill="#263349" font-size="13" font-family="system-ui, sans-serif">irrelevant_missing</text>
+<text x="172" y="346" fill="#68758a" font-size="11" font-family="system-ui, sans-serif">n=90</text>
+<rect x="235" y="330" width="650" height="22" rx="6" fill="#e7ecf3"/>
+<text x="905" y="346" fill="#263349" font-size="13" font-weight="600" font-family="system-ui, sans-serif">33%</text>
+<rect x="235" y="330" width="216.67" height="22" rx="6" fill="#315ce8"/>
+<text x="36" y="390" fill="#263349" font-size="13" font-family="system-ui, sans-serif">target_missing</text>
+<text x="172" y="390" fill="#68758a" font-size="11" font-family="system-ui, sans-serif">n=90</text>
+<rect x="235" y="374" width="650" height="22" rx="6" fill="#e7ecf3"/>
+<text x="905" y="390" fill="#263349" font-size="13" font-weight="600" font-family="system-ui, sans-serif">37%</text>
+<rect x="235" y="374" width="238.33" height="22" rx="6" fill="#315ce8"/>
+</svg>
