@@ -2,6 +2,10 @@
 
 This file records notable project changes by implementation date.
 
+## 2027-01-02
+
+- Keep SVG and HTML report rendering available when malformed score inputs contain integers too large for finite-number checks. Mark those rates and intervals unavailable instead of raising an overflow error.
+
 ## 2027-01-01
 
 - Add source-PDF cluster bootstrap intervals for MinerU chart-region detection precision, recall, F1, mean IoU, and macro F1. Report deterministic seed and draw count, and withhold intervals when fewer than two PDFs are available.

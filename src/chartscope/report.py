@@ -15,6 +15,16 @@ from .dataset import read_jsonl, resolve_dataset_image
 from .fileio import write_text_atomically
 
 
+def _finite_rate(value: Any) -> bool:
+    """Check a numeric rate without letting oversized integers break reports."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _fmt(value: Any, digits: int = 3) -> str:
     if value is None:
         return "—"
@@ -24,11 +34,7 @@ def _fmt(value: Any, digits: int = 3) -> str:
 
 
 def _summary_rate(value: Any) -> tuple[str, float | None]:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-    ):
+    if not _finite_rate(value):
         return "n/a", None
     bounded = min(1.0, max(0.0, float(value)))
     return f"{bounded:.0%}", bounded
@@ -74,12 +80,7 @@ def _summary_svg(scored: dict[str, Any]) -> str:
     if (
         isinstance(interval, (list, tuple))
         and len(interval) == 2
-        and all(
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(value)
-            for value in interval
-        )
+        and all(_finite_rate(value) for value in interval)
     ):
         ci_text = (
             f"95% cluster CI: {_summary_rate(interval[0])[0]} to "
@@ -315,11 +316,7 @@ def _html_report(
         return html.escape("not available" if value is None else str(value), quote=True)
 
     def rate(value: Any) -> str:
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-        ):
+        if not _finite_rate(value):
             return "—"
         return f"{value:.1%}"
 
@@ -403,9 +400,7 @@ def _html_report(
             value = values.get("accuracy_all")
             width = (
                 min(max(float(value), 0.0), 1.0) * 100
-                if isinstance(value, (int, float))
-                and not isinstance(value, bool)
-                and math.isfinite(value)
+                if _finite_rate(value)
                 else 0.0
             )
             style_rows.append(

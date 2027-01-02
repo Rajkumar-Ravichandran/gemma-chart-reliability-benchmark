@@ -182,6 +182,34 @@ def test_summary_svg_escapes_untrusted_style_names(dataset_dir: Path, tmp_path: 
     assert style_name in "".join(root.itertext())
 
 
+def test_report_marks_oversized_integer_rates_unavailable(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    oversized = 10**1000
+    scored["overall"]["accuracy_all"] = oversized
+    scored["overall"]["accuracy_all_cluster_bootstrap"] = {
+        "accuracy_all_95_ci": [0, oversized]
+    }
+    scored["slices"]["style_preset"]["oversized"] = {
+        "accuracy_all": oversized,
+        "coverage": 0.5,
+        "n": 1,
+        "numeric_mae": None,
+    }
+
+    report_path = write_report(scored, tmp_path / "report")
+
+    svg_text = "".join(ET.parse(report_path.parent / "summary.svg").getroot().itertext())
+    html_report = (report_path.parent / "report.html").read_text()
+    assert "n/a" in svg_text
+    assert "95% cluster CI: not estimable" in svg_text
+    assert "oversized" in html_report
+    assert '<span class="accuracy-value">—</span>' in html_report
+
+
 def test_html_report_escapes_untrusted_labels_and_questions(
     dataset_dir: Path, tmp_path: Path
 ) -> None:
