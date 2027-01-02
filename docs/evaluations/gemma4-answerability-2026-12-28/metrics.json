@@ -106,23 +106,23 @@
       "n": 237
     },
     "confidence_cluster_bootstrap": {
-      "clusters": 30,
+      "method": "stratified source-seed cluster percentile bootstrap; questions and styles stay clustered",
       "draws": 1000,
+      "clusters": 30,
       "intervals_95": {
         "brier_score": [
-          0.6579259259259259,
-          0.7023703703703703
+          0.7427118644067797,
+          0.7666666666666667
         ],
         "expected_calibration_error": [
-          0.6585185185185186,
-          0.7029629629629629
+          0.7440677966101695,
+          0.7670886075949367
         ],
         "risk_coverage_area": [
-          0.6552162298750993,
-          0.692716049382716
+          0.7436081585751221,
+          0.7669533016432551
         ]
-      },
-      "method": "stratified source-seed cluster percentile bootstrap; questions and styles stay clustered"
+      }
     },
     "confidence_risk_coverage": {
       "area_under_risk_coverage": 0.7542416635510691,
