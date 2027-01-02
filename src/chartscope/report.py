@@ -358,6 +358,82 @@ def _html_report(
         )
     card_html = "\n".join(card_html_parts)
 
+    confidence = overall.get("confidence_calibration") or {}
+    confidence_risk = overall.get("confidence_risk_coverage") or {}
+    confidence_ci = (overall.get("confidence_cluster_bootstrap") or {}).get("intervals_95") or {}
+
+    def confidence_interval(metric: str) -> str:
+        bounds = confidence_ci.get(metric)
+        if isinstance(bounds, (list, tuple)) and len(bounds) == 2:
+            return f"{text(_fmt(bounds[0]))} to {text(_fmt(bounds[1]))}"
+        return "Not estimable"
+
+    confidence_metrics = (
+        (
+            "Brier score",
+            overall.get("confidence_brier_answered"),
+            overall.get("confidence_answered_n"),
+            "brier_score",
+        ),
+        (
+            "Expected calibration error",
+            confidence.get("expected_calibration_error"),
+            confidence.get("n"),
+            "expected_calibration_error",
+        ),
+        (
+            "Risk-coverage area",
+            confidence_risk.get("area_under_risk_coverage"),
+            confidence_risk.get("n"),
+            "risk_coverage_area",
+        ),
+    )
+    confidence_cards = "".join(
+        '<article class="metric-card">'
+        f'<h3>{text(label)}</h3><p class="metric">{text(_fmt(value))}</p>'
+        f'<p>n={text(sample_size if sample_size is not None else "—")}</p>'
+        f'<p>95% source-cluster interval: {confidence_interval(interval_key)}</p></article>'
+        for label, value, sample_size, interval_key in confidence_metrics
+    )
+    calibration_rows = []
+    calibration_bins = confidence.get("bins") or []
+    for item in calibration_bins:
+        lower = item.get("lower_bound")
+        upper = item.get("upper_bound")
+        mean_confidence = item.get("mean_confidence")
+        accuracy = item.get("accuracy")
+        if not all(_finite_rate(value) for value in (lower, upper, mean_confidence, accuracy)):
+            continue
+        confidence_label = f"{_fmt(lower)}–{_fmt(upper)} confidence; n={text(item.get('n', '—'))}"
+        calibration_rows.append(
+            '<li class="calibration-row">'
+            f'<span class="accuracy-label">{text(confidence_label)}</span>'
+            '<span class="calibration-tracks">'
+            f'<span class="calibration-track"><span class="calibration-fill" style="width:{min(100, max(0, mean_confidence * 100)):.2f}%"></span></span>'
+            f'<span class="calibration-track observed"><span class="calibration-fill" style="width:{min(100, max(0, accuracy * 100)):.2f}%"></span></span>'
+            '</span>'
+            f'<span class="calibration-values">{rate(mean_confidence)} / {rate(accuracy)}</span>'
+            '</li>'
+        )
+    if calibration_rows:
+        confidence_chart = (
+            '<ul class="calibration-chart" aria-label="Mean confidence and observed accuracy by confidence bin">'
+            + "".join(calibration_rows)
+            + '</ul><p class="legend"><span class="legend-confidence">Mean confidence</span>'
+            '<span class="legend-observed">Observed accuracy</span></p>'
+        )
+    else:
+        confidence_chart = '<p class="empty">No attempted answers have valid confidence values.</p>'
+    confidence_html = (
+        '<section class="panel" aria-labelledby="confidence-title">'
+        '<h2 id="confidence-title" class="section-heading">Confidence reliability</h2>'
+        '<p class="ci">Scores use attempted answers with valid confidence values. Lower Brier, calibration error, and risk-coverage area are better. Intervals resample source clusters.</p>'
+        f'<div class="confidence-grid">{confidence_cards}</div>'
+        '<h3 class="subheading">Confidence versus observed accuracy</h3>'
+        '<p class="ci">Each row compares mean reported confidence with observed accuracy inside that bin.</p>'
+        f'{confidence_chart}</section>'
+    )
+
     def slice_table(title: str, heading: str, values: Any) -> str:
         if not isinstance(values, dict) or not values:
             return ""
@@ -504,6 +580,17 @@ def _html_report(
     .accuracy-track {{ display: block; height: .7rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }}
     .accuracy-fill {{ display: block; height: 100%; border-radius: inherit; background: var(--blue); }}
     .accuracy-value {{ text-align: right; font-size: .9rem; font-variant-numeric: tabular-nums; font-weight: 700; }}
+    .confidence-grid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }}
+    .calibration-chart {{ display: grid; gap: .65rem; margin: 1.2rem 0 0; padding: 0; list-style: none; }}
+    .calibration-row {{ display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(5rem, 1fr) minmax(5.5rem, 6rem); gap: .75rem; align-items: center; }}
+    .calibration-tracks {{ display: grid; gap: .25rem; }}
+    .calibration-track {{ display: block; height: .42rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }}
+    .calibration-fill {{ display: block; height: 100%; border-radius: inherit; background: var(--blue); }}
+    .calibration-track.observed .calibration-fill {{ background: #198754; }}
+    .calibration-values {{ text-align: right; font-size: .86rem; font-variant-numeric: tabular-nums; font-weight: 700; }}
+    .legend {{ display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .7rem 0 0; color: var(--muted); font-size: .82rem; }}
+    .legend span::before {{ content: ""; display: inline-block; width: .65rem; height: .65rem; margin-right: .35rem; border-radius: 50%; background: var(--blue); }}
+    .legend .legend-observed::before {{ background: #198754; }}
     .table-scroll {{ overflow-x: auto; border: 1px solid var(--line); border-radius: .7rem; }}
     table {{ width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }}
     th, td {{ padding: .7rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }}
@@ -521,8 +608,9 @@ def _html_report(
     .case-copy dd {{ font-weight: 500; }}
     .empty, .limits {{ color: var(--muted); }}
     footer {{ padding: 1.1rem 0 2rem; color: var(--muted); font-size: .85rem; }}
-    @media (max-width: 760px) {{ .metric-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .meta {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .cases {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 760px) {{ .metric-grid, .confidence-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .meta {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .cases {{ grid-template-columns: 1fr; }} }}
     @media (max-width: 600px) {{
+      .confidence-grid {{ grid-template-columns: 1fr; }}
       .table-scroll {{ overflow: visible; border: 0; }}
       table, tbody {{ display: block; width: 100%; }}
       thead {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
@@ -531,6 +619,7 @@ def _html_report(
       tbody th {{ display: block; padding: .35rem 0 .55rem; border-bottom: 1px solid var(--line); white-space: normal; }}
       tbody td {{ display: grid; grid-template-columns: minmax(5.5rem, .8fr) minmax(0, 1.2fr); gap: .75rem; padding: .4rem 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }}
       tbody td::before {{ content: attr(data-label); color: var(--muted); font-size: .78rem; font-weight: 650; text-align: left; }}
+      .calibration-row {{ grid-template-columns: minmax(6rem, .9fr) minmax(3rem, 1fr) minmax(4.5rem, .7fr); gap: .45rem; }}
     }}
     @media (max-width: 420px) {{ .shell {{ width: min(calc(100% - 1rem), 1160px); }} .metric-grid {{ gap: .5rem; }} .metric-card {{ padding: .75rem; }} .meta {{ gap: .5rem; }} .case-copy dl div {{ grid-template-columns: 5rem minmax(0, 1fr); }} }}
   </style>
@@ -560,6 +649,7 @@ def _html_report(
       {task_table}
       {style_table}
     </section>
+    {confidence_html}
     <section class="panel" aria-labelledby="examples-title">
       <h2 id="examples-title" class="section-heading">Example answers</h2>
       <p class="lede">{text(gallery_description)}</p>
