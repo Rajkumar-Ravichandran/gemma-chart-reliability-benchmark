@@ -5,7 +5,11 @@ import pytest
 
 from chartscope.cli import main
 from chartscope.inference import run_inference, run_oracle
-from chartscope.pdf_corpus import build_pdf_corpus, validate_pdf_corpus
+from chartscope.pdf_corpus import (
+    _validate_record,
+    build_pdf_corpus,
+    validate_pdf_corpus,
+)
 from chartscope.report import write_report
 from chartscope.scoring import score_run
 
@@ -67,6 +71,23 @@ def _manifest(path: Path, records: list[dict]) -> Path:
         "".join(json.dumps(row) + "\n" for row in records), encoding="utf-8"
     )
     return path
+
+
+@pytest.mark.parametrize("field", ["bbox_points", "numeric_answer"])
+def test_manifest_rejects_integers_outside_finite_float_range(field: str) -> None:
+    record = _record("chart-a", "report.pdf")
+    if field == "bbox_points":
+        record["bbox_points"] = [10**1000, 10, 180, 210]
+    else:
+        record["answers"]["trend"] = {
+            "answer": 10**1000,
+            "answer_type": "numeric",
+            "task_family": "visual_reading",
+            "evidence": "The plotted value is shown on the chart.",
+        }
+
+    with pytest.raises(ValueError):
+        _validate_record(record, 1)
 
 
 def test_pdf_corpus_runs_through_inference_and_scoring(tmp_path: Path) -> None:

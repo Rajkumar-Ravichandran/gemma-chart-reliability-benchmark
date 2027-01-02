@@ -13,7 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import read_jsonl
-from .pdf_corpus import MAX_PDF_BYTES, SAFE_CROP_ID, _validate_record
+from .pdf_corpus import (
+    MAX_PDF_BYTES,
+    SAFE_CROP_ID,
+    _is_finite_number,
+    _validate_record,
+)
 
 DEFAULT_IOU_THRESHOLDS = (0.5, 0.75)
 DEFAULT_DOCUMENT_BOOTSTRAP_DRAWS = 2000
@@ -81,12 +86,7 @@ def _box(value: Any, *, label: str) -> tuple[float, float, float, float]:
     if (
         not isinstance(value, list)
         or len(value) != 4
-        or any(
-            isinstance(v, bool)
-            or not isinstance(v, (int, float))
-            or not math.isfinite(v)
-            for v in value
-        )
+        or any(not _is_finite_number(v) for v in value)
     ):
         raise ValueError(f"{label} bbox_points must contain four finite numbers")
     box = tuple(float(v) for v in value)
@@ -421,11 +421,7 @@ def score_pdf_detection(
 ) -> dict[str, Any]:
     """Compare reviewed chart boxes with MinerU proposals without exposing source paths."""
     if not thresholds or any(
-        isinstance(v, bool)
-        or not isinstance(v, (int, float))
-        or not math.isfinite(v)
-        or not 0 < v <= 1
-        for v in thresholds
+        not _is_finite_number(v) or not 0 < v <= 1 for v in thresholds
     ):
         raise ValueError(
             "IoU thresholds must be a non-empty list of finite values in (0, 1]"

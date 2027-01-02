@@ -143,6 +143,31 @@ def test_exact_match_scores_one_true_positive(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("input_kind", ["candidate_bbox", "threshold"])
+def test_detection_rejects_integers_outside_finite_float_range(
+    tmp_path: Path, input_kind: str
+) -> None:
+    huge_integer = 10**1000
+    candidate_bbox = [huge_integer, 10, 30, 30]
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [
+            _candidate(
+                "p1",
+                candidate_bbox if input_kind == "candidate_bbox" else [10, 10, 30, 30],
+            )
+        ],
+    )
+
+    with pytest.raises(ValueError):
+        score_pdf_detection(
+            gold,
+            candidates,
+            thresholds=(huge_integer,) if input_kind == "threshold" else (0.5,),
+        )
+
+
 def test_document_bootstrap_is_repeatable_and_resamples_complete_pdfs(
     tmp_path: Path,
 ) -> None:
