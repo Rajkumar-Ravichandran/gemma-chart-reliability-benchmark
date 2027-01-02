@@ -38,7 +38,8 @@ PROMPT_INSTRUCTIONS = (
 )
 MAGNITUDE_API_URL = "http://127.0.0.1:10100/inference/v1/chat/completions"
 LOCAL_VLM_API_URL = "http://127.0.0.1:8000/v1/chat/completions"
-LOCAL_VLM_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+LOCAL_MODEL_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+LOCAL_VLM_MAX_RESPONSE_BYTES = LOCAL_MODEL_MAX_RESPONSE_BYTES
 
 
 def _prepare_run_output(output_dir: str | Path) -> Path:
@@ -201,12 +202,18 @@ class MagnitudeBackend:
         try:
             opener = urllib.request.build_opener(_LocalOnlyRedirectHandler())
             with opener.open(request, timeout=180) as response:
-                result = json.loads(response.read().decode("utf-8"))
+                raw = response.read(LOCAL_MODEL_MAX_RESPONSE_BYTES + 1)
         except urllib.error.URLError as exc:
             raise RuntimeError(
                 "Cannot reach the local Magnitude server at 127.0.0.1:10100. "
                 "Start Magnitude and confirm the selected model is available."
             ) from exc
+        if len(raw) > LOCAL_MODEL_MAX_RESPONSE_BYTES:
+            raise RuntimeError("Magnitude server response exceeds the 8 MiB limit")
+        try:
+            result = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Magnitude returned invalid JSON") from exc
         try:
             message = result["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:

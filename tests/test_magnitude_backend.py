@@ -8,6 +8,7 @@ from typing import Self
 import pytest
 
 from chartscope.inference import (
+    LOCAL_MODEL_MAX_RESPONSE_BYTES,
     MAGNITUDE_API_URL,
     MagnitudeBackend,
     _LocalOnlyRedirectHandler,
@@ -16,8 +17,11 @@ from chartscope.inference import (
 
 
 class FakeResponse:
-    def __init__(self, payload: dict) -> None:
-        self.payload = json.dumps(payload).encode()
+    def __init__(self, payload: dict | bytes) -> None:
+        self.payload = (
+            payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        )
+        self.read_size: int | None = None
 
     def __enter__(self) -> Self:
         return self
@@ -25,8 +29,9 @@ class FakeResponse:
     def __exit__(self, *_args: object) -> None:
         return None
 
-    def read(self) -> bytes:
-        return self.payload
+    def read(self, size: int = -1) -> bytes:
+        self.read_size = size
+        return self.payload if size < 0 else self.payload[:size]
 
 
 class FakeOpener:
@@ -104,6 +109,37 @@ def test_magnitude_rejects_malformed_response(monkeypatch: pytest.MonkeyPatch) -
     )
     with pytest.raises(RuntimeError, match="invalid chat-completion response"):
         MagnitudeBackend("local-model").generate(None, [])
+
+
+def test_magnitude_accepts_response_at_local_limit_and_reads_bounded_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = b'{"choices":[{"message":{"content":"ok"}}]}'
+    response = FakeResponse(body + b" " * (LOCAL_MODEL_MAX_RESPONSE_BYTES - len(body)))
+    monkeypatch.setattr(
+        "urllib.request.build_opener",
+        lambda *_handlers: FakeOpener(response, {}),
+    )
+
+    assert MagnitudeBackend("local-model").generate(None, []) == "ok"
+    assert response.read_size == LOCAL_MODEL_MAX_RESPONSE_BYTES + 1
+
+
+def test_magnitude_rejects_response_over_local_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = b'{"choices":[{"message":{"content":"ok"}}]}'
+    response = FakeResponse(
+        body + b" " * (LOCAL_MODEL_MAX_RESPONSE_BYTES + 1 - len(body))
+    )
+    monkeypatch.setattr(
+        "urllib.request.build_opener",
+        lambda *_handlers: FakeOpener(response, {}),
+    )
+
+    with pytest.raises(RuntimeError, match="8 MiB limit"):
+        MagnitudeBackend("local-model").generate(None, [])
+    assert response.read_size == LOCAL_MODEL_MAX_RESPONSE_BYTES + 1
 
 
 def test_local_server_redirects_are_rejected() -> None:
