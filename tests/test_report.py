@@ -84,7 +84,15 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert "95% cluster CI:" in "".join(root.itertext())
     assert (report_path.parent / "gallery").is_dir()
     assert 'href="summary.svg">Summary graphic (SVG)</a>' in html_report
-    assert 'aria-label="Accuracy by visual style"' in html_report
+    assert 'aria-label="Accuracy by evaluation condition"' in html_report
+    assert "Compact layout" in html_report
+    assert "Values doubled" in html_report
+    assert "doubled-value stress condition" in html_report
+    summary_svg = summary.read_text()
+    assert "Compact layout" in summary_svg
+    assert "Values doubled" in summary_svg
+    assert "Accuracy by evaluation condition" in summary_svg
+    assert "Evaluation condition preset" in report
     assert "All-question accuracy, including required abstentions." in html_report
     assert 'img src="summary.svg"' not in html_report
     assert 'src="gallery/' in html_report
