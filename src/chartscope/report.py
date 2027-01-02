@@ -8,11 +8,26 @@ import json
 import math
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .dataset import read_jsonl, resolve_dataset_image
 from .fileio import write_text_atomically
+
+_CONDITION_DISPLAY_NAMES = {
+    "eval_reference": "Reference",
+    "eval_mono": "Monochrome",
+    "eval_pastel": "Pastel palette",
+    "eval_rotated": "Rotated labels",
+    "eval_compact": "Compact layout",
+    "eval_scaled": "Values doubled",
+}
+
+
+def _condition_display_name(value: str) -> str:
+    """Show readable preset names while keeping IDs in machine-readable artifacts."""
+    return _CONDITION_DISPLAY_NAMES.get(value, value)
 
 
 def _finite_rate(value: Any) -> bool:
@@ -70,7 +85,7 @@ def _summary_svg(scored: dict[str, Any]) -> str:
         ]
     else:
         slices = scored.get("slices", {}).get("style_preset", {})
-        comparison_label = "visual style"
+        comparison_label = "evaluation condition"
         comparison_rows = sorted(slices.items()) if isinstance(slices, dict) else []
 
     row_count = max(1, len(comparison_rows))
@@ -173,12 +188,13 @@ def _summary_svg(scored: dict[str, Any]) -> str:
         y = 286 + index * 44
         display, normalized = _summary_rate(values.get("accuracy_all"))
         sample_size = html.escape(str(values.get("n", "—")), quote=True)
+        display_name = _condition_display_name(name) if comparison_label == "evaluation condition" else name
         parts.extend(
             [
                 (
                     f'<text x="36" y="{y + 16}" fill="#263349" font-size="13" '
                     'font-family="system-ui, sans-serif">'
-                    f'{html.escape(str(name), quote=True)}</text>'
+                    f'{html.escape(str(display_name), quote=True)}</text>'
                 ),
                 (
                     f'<text x="172" y="{y + 16}" fill="#68758a" font-size="11" '
@@ -434,16 +450,23 @@ def _html_report(
         f'{confidence_chart}</section>'
     )
 
-    def slice_table(title: str, heading: str, values: Any) -> str:
+    def slice_table(
+        title: str,
+        heading: str,
+        values: Any,
+        *,
+        display_name: Callable[[str], str] | None = None,
+    ) -> str:
         if not isinstance(values, dict) or not values:
             return ""
         body = []
         for name, metrics in sorted(values.items()):
             if not isinstance(metrics, dict):
                 continue
+            shown_name = display_name(name) if display_name is not None else name
             body.append(
                 "<tr>"
-                f"<th scope=\"row\">{text(name)}</th>"
+                f"<th scope=\"row\">{text(shown_name)}</th>"
                 f"<td data-label=\"Answers\">{text(metrics.get('n', '—'))}</td>"
                 f"<td data-label=\"Accuracy\">{rate(metrics.get('accuracy_all'))}</td>"
                 f"<td data-label=\"Coverage\">{rate(metrics.get('coverage'))}</td>"
@@ -466,7 +489,10 @@ def _html_report(
     task_table = slice_table("Task performance", "Task performance table", slices.get("task_family"))
     style_slices = slices.get("style_preset")
     style_table = slice_table(
-        "Visual style performance", "Visual style performance table", style_slices
+        "Evaluation condition performance",
+        "Evaluation condition performance table",
+        style_slices,
+        display_name=_condition_display_name,
     )
     style_rows = []
     if isinstance(style_slices, dict):
@@ -474,6 +500,7 @@ def _html_report(
             if not isinstance(values, dict):
                 continue
             value = values.get("accuracy_all")
+            shown_name = _condition_display_name(name)
             width = (
                 min(max(float(value), 0.0), 1.0) * 100
                 if _finite_rate(value)
@@ -481,7 +508,7 @@ def _html_report(
             )
             style_rows.append(
                 '<li class="accuracy-row">'
-                f'<span class="accuracy-label">{text(name)}</span>'
+                f'<span class="accuracy-label">{text(shown_name)}</span>'
                 f'<span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" '
                 f'style="width: {width:.2f}%"></span></span>'
                 f'<span class="accuracy-value">{rate(value)}</span>'
@@ -489,12 +516,12 @@ def _html_report(
             )
     if style_rows:
         style_chart = (
-            '<ul class="accuracy-chart" aria-label="Accuracy by visual style">'
+            '<ul class="accuracy-chart" aria-label="Accuracy by evaluation condition">'
             + "".join(style_rows)
             + "</ul>"
         )
     else:
-        style_chart = '<p class="empty">No visual-style accuracy results are available.</p>'
+        style_chart = '<p class="empty">No evaluation-condition accuracy results are available.</p>'
 
     gallery_cards = []
     for row, _source_image in gallery_rows:
@@ -638,8 +665,8 @@ def _html_report(
       <h2 id="overview-title" class="section-heading">Overview</h2>
       <div class="metric-grid">{card_html}</div>
       <p class="ci"><strong>95% source-cluster interval for all-answer accuracy:</strong> {text(interval_text)}</p>
-      <h3 class="subheading">Accuracy by visual style</h3>
-      <p class="ci">All-question accuracy, including required abstentions. The full comparison table follows below.</p>
+      <h3 class="subheading">Accuracy by evaluation condition</h3>
+      <p class="ci">All-question accuracy, including required abstentions. Conditions include visual-style variants and a doubled-value stress condition. The full comparison table follows below.</p>
       {style_chart}
       <h3 class="subheading">Run details</h3>
       <dl class="meta">{metadata_html}</dl>
@@ -773,7 +800,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
         f"| Mean inference latency | {_fmt(overall['mean_latency_seconds'])} seconds/chart |",
         f"| 95% cluster-bootstrap CI for accuracy | {ci_text} |",
         f"| Independent {source_cluster_label} | {source_cluster_count} |",
-        f"| Visual style presets | {overall['style_presets']} |",
+        f"| Evaluation conditions (style and value-scale presets) | {overall['style_presets']} |",
         "",
         (
             "Numeric MAE, RMSE, and bias include attempted answers with finite numeric predictions. "
@@ -861,10 +888,10 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
             lines.append(f"| {confidence} | {_fmt(point['coverage'])} | {_fmt(point['risk'])} |")
     else:
         lines.append("No attempted answers have valid confidence values.")
-    lines.extend(["", "## Chart-family and style slices", "", "### Chart family", "", "| Family | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
+    lines.extend(["", "## Chart-family and evaluation-condition slices", "", "### Chart family", "", "| Family | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
     for name, values in scored["slices"]["chart_family"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} |")
-    lines.extend(["", "### Visual style preset", "", "| Preset | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
+    lines.extend(["", "### Evaluation condition preset", "", "| Condition | n | Accuracy (all) | Coverage |", "|---|---:|---:|---:|"])
     for name, values in scored["slices"]["style_preset"].items():
         lines.append(f"| {name} | {values['n']} | {_fmt(values['accuracy_all'])} | {_fmt(values['coverage'])} |")
     transfer = scored.get("renderer_transfer")
@@ -948,7 +975,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     lines.extend([
         "## Interpretation limits",
         "",
-        "This is a controlled synthetic benchmark. It measures the tested generator, style presets, tasks, image transformations, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The image-quality stress conditions use synthetic raster degradation and do not represent every screenshot pipeline. The answerability suite covers three chart families and three question types, but it does not cover every chart form, question type, or ambiguous evidence pattern. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-preset results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included source groups, style presets, and stress conditions; inspect independent cluster counts.",
+        "This is a controlled synthetic benchmark. It measures the tested generator, visual-style and value-scale conditions, tasks, image transformations, checkpoint, and runtime; it does not establish performance on real-world business or scientific charts. The image-quality stress conditions use synthetic raster degradation and do not represent every screenshot pipeline. The answerability suite covers three chart families and three question types, but it does not cover every chart form, question type, or ambiguous evidence pattern. Confidence is self-reported; Brier score, expected calibration error, and risk-coverage are conditional on attempted answers. Expected calibration error depends on the bin count and sample size, so inspect its bin counts and per-condition results. Risk-coverage is not a calibrated probability or a deployment guarantee. Bootstrap intervals are conditional on the included source groups, visual-style and value-scale conditions, and stress conditions; inspect independent cluster counts.",
         "",
         "Raw responses and per-question scores are in `scored_examples.jsonl`; full metrics and run provenance are in `metrics.json`.",
     ])

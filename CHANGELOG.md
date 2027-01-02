@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Show readable names for chart evaluation conditions in HTML and SVG reports. Label the doubled-value stress condition separately from visual styles, and keep stable preset IDs in machine-readable artifacts.
 - Show confidence reliability scores, source-cluster intervals, and confidence-versus-accuracy bins in the offline HTML report. Label the attempted-answer denominator and handle empty confidence data.
 - Limit local Magnitude response reads to 8 MiB, matching the other local VLM adapter. Add exact-limit and over-limit tests.
 - Expanded the multi-chart benchmark to record chart means and ranges before its paired comparison questions. Reports now separate statistic accuracy from comparison accuracy, add source-seed bootstrap intervals by stage, and show comparison accuracy by reported-statistic correctness. The diagnostic is descriptive and does not claim causal error propagation.
