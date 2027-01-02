@@ -9,7 +9,7 @@ import math
 import re
 import shutil
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .dataset import read_jsonl, resolve_dataset_image
@@ -23,6 +23,17 @@ _CONDITION_DISPLAY_NAMES = {
     "eval_compact": "Compact layout",
     "eval_scaled": "Values doubled",
 }
+_REPORT_INTEGRITY_SCHEMA = "chartscope_report_integrity_v1"
+_REPORT_INTEGRITY_NAME = "artifact-manifest.json"
+_REPORT_CORE_ARTIFACTS = (
+    "metrics.json",
+    "scored_examples.jsonl",
+    "report.md",
+    "report.html",
+    "summary.svg",
+)
+_REPORT_INTEGRITY_MAX_BYTES = 8 * 1024 * 1024
+_SHA256_PATTERN = re.compile(r"[0-9a-f]{64}\Z")
 
 
 def _condition_display_name(value: str) -> str:
@@ -294,6 +305,7 @@ def _alt_text_value(value: Any) -> str:
 
 def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
     for name in (
+        _REPORT_INTEGRITY_NAME,
         "metrics.json",
         "scored_examples.jsonl",
         "report.md",
@@ -317,6 +329,166 @@ def _preflight_report_outputs(out: Path) -> tuple[Path, list[Path]]:
     if any(not child.is_file() and not child.is_symlink() for child in existing_entries):
         raise ValueError("report gallery contains a non-file entry")
     return gallery_dir, existing_entries
+
+
+def _report_artifact_inventory(
+    out: Path, *, allow_missing: frozenset[str] = frozenset()
+) -> list[tuple[str, Path | None]]:
+    """List the report files that the integrity manifest must cover."""
+    artifacts: list[tuple[str, Path | None]] = []
+    for name in _REPORT_CORE_ARTIFACTS:
+        path = out / name
+        if path.is_symlink():
+            raise ValueError(f"report artifact must not be a symlink: {name}")
+        if not path.exists() and name in allow_missing:
+            artifacts.append((name, None))
+            continue
+        if not path.is_file():
+            raise ValueError(f"report artifact must be a regular file: {name}")
+        artifacts.append((name, path))
+
+    gallery = out / "gallery"
+    if gallery.is_symlink() or not gallery.is_dir():
+        raise ValueError("report gallery must be a real directory")
+    for path in sorted(gallery.iterdir()):
+        relative = f"gallery/{path.name}"
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".png":
+            raise ValueError(f"report gallery contains an invalid artifact: {relative}")
+        artifacts.append((relative, path))
+    return artifacts
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _write_report_integrity_manifest(out: Path) -> Path:
+    artifacts = []
+    for relative, path in _report_artifact_inventory(out):
+        assert path is not None
+        artifacts.append(
+            {
+                "path": relative,
+                "size_bytes": path.stat().st_size,
+                "sha256": _sha256_file(path),
+            }
+        )
+    manifest = {
+        "schema": _REPORT_INTEGRITY_SCHEMA,
+        "algorithm": "sha256",
+        "artifacts": artifacts,
+        "limits": [
+            "detects missing or changed listed files; it does not prove who created them",
+            "the manifest is not signed and does not prove result correctness",
+        ],
+    }
+    target = out / _REPORT_INTEGRITY_NAME
+    write_text_atomically(target, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return target
+
+
+def _verify_report_integrity(
+    out: Path,
+    *,
+    allow_missing: frozenset[str] = frozenset(),
+    skip_hashes: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    errors: list[str] = []
+    manifest_path = out / _REPORT_INTEGRITY_NAME
+    if out.is_symlink() or not out.is_dir():
+        return {"passed": False, "errors": ["report path must be a real directory"]}
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        return {"passed": False, "errors": ["integrity manifest must be a regular file"]}
+    try:
+        if manifest_path.stat().st_size > _REPORT_INTEGRITY_MAX_BYTES:
+            raise ValueError("integrity manifest exceeds the 8 MiB limit")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("integrity manifest must be an object")
+        if manifest.get("schema") != _REPORT_INTEGRITY_SCHEMA:
+            raise ValueError(f"integrity manifest schema must be {_REPORT_INTEGRITY_SCHEMA}")
+        if manifest.get("algorithm") != "sha256":
+            raise ValueError("integrity manifest algorithm must be sha256")
+        rows = manifest.get("artifacts")
+        if not isinstance(rows, list):
+            raise ValueError("integrity manifest artifacts must be a list")
+
+        inventory = _report_artifact_inventory(out, allow_missing=allow_missing)
+        expected_paths = {relative for relative, _path in inventory}
+        records: dict[str, dict[str, Any]] = {}
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                errors.append(f"artifacts[{index}] must be an object")
+                continue
+            relative = row.get("path")
+            if not isinstance(relative, str):
+                errors.append(f"artifacts[{index}].path must be text")
+                continue
+            normalized = PurePosixPath(relative)
+            if (
+                normalized.is_absolute()
+                or "\\" in relative
+                or str(normalized) != relative
+                or any(part in {"", ".", ".."} for part in normalized.parts)
+            ):
+                errors.append(f"artifacts[{index}].path is not a safe relative path")
+                continue
+            if relative in records:
+                errors.append(f"duplicate artifact path: {relative}")
+                continue
+            records[relative] = row
+        if set(records) != expected_paths:
+            missing = sorted(expected_paths - set(records))
+            extra = sorted(set(records) - expected_paths)
+            if missing:
+                errors.append(f"integrity manifest omits artifacts: {', '.join(missing)}")
+            if extra:
+                errors.append(f"integrity manifest lists unknown artifacts: {', '.join(extra)}")
+
+        checked = 0
+        total_bytes = 0
+        for relative, path in inventory:
+            row = records.get(relative)
+            if row is None:
+                continue
+            expected_size = row.get("size_bytes")
+            expected_hash = row.get("sha256")
+            if type(expected_size) is not int or expected_size < 0:
+                errors.append(f"invalid size_bytes for {relative}")
+                continue
+            if not isinstance(expected_hash, str) or not _SHA256_PATTERN.fullmatch(expected_hash):
+                errors.append(f"invalid sha256 for {relative}")
+                continue
+            if path is None:
+                continue
+            checked += 1
+            total_bytes += path.stat().st_size
+            if relative in skip_hashes:
+                continue
+            actual_size = path.stat().st_size
+            if actual_size != expected_size:
+                errors.append(f"size mismatch for {relative}")
+                continue
+            if _sha256_file(path) != expected_hash:
+                errors.append(f"SHA-256 mismatch for {relative}")
+        return {
+            "passed": not errors,
+            "schema": _REPORT_INTEGRITY_SCHEMA,
+            "checked_artifacts": checked,
+            "total_bytes": total_bytes,
+            "errors": errors,
+        }
+    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        return {"passed": False, "errors": [str(exc)]}
+
+
+def verify_report_integrity(report_dir: str | Path) -> dict[str, Any]:
+    """Check report files against their local SHA-256 inventory."""
+    return _verify_report_integrity(Path(report_dir))
 
 
 def _html_report(
@@ -657,7 +829,7 @@ def _html_report(
     <p class="eyebrow">ChartScope · Local benchmark</p>
     <h1>Evaluation report</h1>
     <p class="lede">A concise view of chart-reading results, with the full audit trail and per-example scores available alongside this page.</p>
-    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a></nav>
+    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a><a href="artifact-manifest.json">Integrity manifest</a></nav>
     {evidence_note}
   </header>
   <main id="main" class="shell">
@@ -985,6 +1157,7 @@ def write_report(scored: dict[str, Any], output_dir: str | Path) -> Path:
     write_text_atomically(out / "summary.svg", _summary_svg(scored))
     write_text_atomically(report_path, "\n".join(lines) + "\n")
     write_text_atomically(out / "report.html", _html_report(scored, gallery_rows, gold_by_id))
+    _write_report_integrity_manifest(out)
     return report_path
 
 
@@ -1008,6 +1181,17 @@ def write_saved_report_views(output_dir: str | Path) -> tuple[Path, Path]:
         target = out / name
         if target.is_symlink() or (target.exists() and not target.is_file()):
             raise ValueError(f"saved report output must be a regular file: {name}")
+
+    manifest_path = out / _REPORT_INTEGRITY_NAME
+    if manifest_path.exists() or manifest_path.is_symlink():
+        integrity = _verify_report_integrity(
+            out,
+            allow_missing=frozenset({"report.html", "summary.svg"}),
+            skip_hashes=frozenset({"report.html", "summary.svg"}),
+        )
+        if not integrity["passed"]:
+            detail = "; ".join(integrity["errors"])
+            raise ValueError(f"saved report integrity check failed: {detail}")
 
     metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
     rows = [
@@ -1036,5 +1220,6 @@ def write_saved_report_views(output_dir: str | Path) -> tuple[Path, Path]:
     html_text = _html_report(scored, gallery_rows, {})
     write_text_atomically(svg_path, svg_text)
     write_text_atomically(html_path, html_text)
+    _write_report_integrity_manifest(out)
     return html_path, svg_path
 
