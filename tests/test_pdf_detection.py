@@ -68,6 +68,8 @@ def _candidate(
     block_type: str = "chart",
     split: str = "eval",
     crop_extent: str | None = None,
+    mineru_version: str | None = None,
+    mineru_tier: str | None = None,
 ) -> dict:
     source = {
         "tool": "MinerU",
@@ -78,6 +80,10 @@ def _candidate(
     }
     if crop_extent is not None:
         source["crop_extent"] = crop_extent
+    if mineru_version is not None:
+        source["mineru_version"] = mineru_version
+    if mineru_tier is not None:
+        source["mineru_tier"] = mineru_tier
     return {
         "crop_id": crop_id,
         "source_pdf": "source.pdf",
@@ -237,6 +243,52 @@ def test_detection_report_records_group_crop_extent(tmp_path: Path) -> None:
     result = score_pdf_detection(gold, candidates, thresholds=(0.5,))
 
     assert result["candidate_crop_extent"] == "group"
+
+
+def test_detection_report_records_mineru_version_and_tier(tmp_path: Path) -> None:
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [
+            _candidate(
+                "p1",
+                [10, 10, 30, 30],
+                mineru_version="4.5.8",
+                mineru_tier="basic",
+            )
+        ],
+    )
+
+    result = score_pdf_detection(gold, candidates, thresholds=(0.5,))
+
+    assert result["mineru_version"] == "4.5.8"
+    assert result["mineru_tier"] == "basic"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("mineru_version", "4.5.8", "mixes MinerU versions"),
+        ("mineru_tier", "basic", "mixes MinerU tiers"),
+    ],
+)
+def test_detection_rejects_mixed_mineru_runs(
+    tmp_path: Path, field: str, value: str, message: str
+) -> None:
+    first = _candidate("p1", [10, 10, 30, 30])
+    second = _candidate("p2", [40, 40, 60, 60])
+    first["candidate_source"][field] = (
+        "4.5.7" if field == "mineru_version" else "standard"
+    )
+    second["candidate_source"][field] = value
+    gold, candidates = _inputs(
+        tmp_path,
+        [_gold("g1", [10, 10, 30, 30])],
+        [first, second],
+    )
+
+    with pytest.raises(ValueError, match=message):
+        score_pdf_detection(gold, candidates, thresholds=(0.5,))
 
 
 def test_detection_rejects_mixed_body_and_group_extents(tmp_path: Path) -> None:

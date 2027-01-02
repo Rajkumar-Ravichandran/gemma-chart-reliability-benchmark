@@ -42,6 +42,7 @@ def _middle_json(
             "producer": {"name": "mineru", "version": "4.5.6"},
         },
         "extensions": {
+            "mineru": {"tier": "standard", "parse_mode": "txt"},
             "docvortex_layout": {
                 "version": 1,
                 "pages": [
@@ -51,7 +52,7 @@ def _middle_json(
                         "height_pt": layout_dimensions[1],
                     }
                 ],
-            }
+            },
         },
         "is_full_document": True,
         "pages": [
@@ -117,6 +118,8 @@ def test_mineru_template_uses_body_bbox_and_keeps_answers_unannotated(
     assert rows[0]["source_pdf"] == "report.pdf"
     assert rows[0]["source_url"] == "https://example.org/report.pdf"
     assert rows[0]["candidate_source"]["block_type"] == "chart"
+    assert rows[0]["candidate_source"]["mineru_version"] == "4.5.6"
+    assert rows[0]["candidate_source"]["mineru_tier"] == "standard"
     assert rows[0]["candidate_source"]["crop_extent"] == "body"
     assert rows[0]["candidate_source"]["source_transform_applied"] is False
     assert rows[0]["questions"] == []
@@ -256,6 +259,28 @@ def test_cli_writes_manifest_without_overwriting_existing_file(
     ],
 )
 def test_rejects_unsupported_or_incomplete_mineru_contract(
+    tmp_path: Path, mutate, message: str
+) -> None:
+    middle, source, manifest = _inputs(tmp_path)
+    document = json.loads(middle.read_text(encoding="utf-8"))
+    mutate(document)
+    middle.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=message):
+        _rows(middle, source, manifest)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda doc: doc["metadata"].pop("producer"), "producer must be an object"),
+        (
+            lambda doc: doc["extensions"]["mineru"].update(tier="experimental"),
+            "MinerU tier must be",
+        ),
+    ],
+)
+def test_rejects_invalid_mineru_run_metadata(
     tmp_path: Path, mutate, message: str
 ) -> None:
     middle, source, manifest = _inputs(tmp_path)
