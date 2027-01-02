@@ -16,7 +16,10 @@ evidence before adding questions or answers.
 When MinerU supplies a source transform for an OCR-corrected page, ChartScope maps body boxes back
 to source-page coordinates. For group crops, it maps each positioned child box first, then joins
 the mapped boxes. This keeps projective transforms accurate. The template records the chosen crop
-extent and whether this transform was applied. It writes a JSONL template beside the source PDF.
+extent, whether this transform was applied, the MinerU version, and the parse tier. The score
+report keeps the version and tier and rejects candidate manifests that mix runs. Score Basic and
+Standard output in separate runs before comparing them. It writes a JSONL template beside the
+source PDF.
 The template has no questions, answers, or chart-family labels. Review each crop and add those
 labels by hand before you run `build`. Candidate extraction does not measure MinerU detection
 accuracy.

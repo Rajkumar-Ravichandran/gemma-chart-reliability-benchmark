@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Keep the MinerU producer version and parse tier in PDF candidate manifests and score reports. Reject mixed-version or mixed-tier candidate runs so parse-tier comparisons remain reproducible.
 - Keep SVG and HTML report rendering available when malformed score inputs contain integers too large for finite-number checks. Mark those rates and intervals unavailable instead of raising an overflow error.
 
 ## 2027-01-01

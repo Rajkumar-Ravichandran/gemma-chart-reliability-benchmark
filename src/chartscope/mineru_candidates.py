@@ -236,7 +236,27 @@ def mineru_candidate_rows(
     if document.get("schema_version") != MIDDLE_SCHEMA_VERSION:
         raise ValueError("MinerU input must use Middle JSON schema version 2.1")
 
+    metadata = _mapping(document.get("metadata"), "metadata")
+    producer = _mapping(metadata.get("producer"), "producer")
+    producer_version = producer.get("version", "unknown")
+    if (
+        not isinstance(producer_version, str)
+        or not producer_version.strip()
+        or len(producer_version) > 64
+    ):
+        raise ValueError("MinerU producer version must be a non-empty string of at most 64 characters")
+    producer_version = producer_version.strip()
     extensions = _mapping(document.get("extensions", {}), "extensions")
+    mineru_extension = _mapping(extensions.get("mineru", {}), "mineru extension")
+    mineru_tier = mineru_extension.get("tier", "unknown")
+    if not isinstance(mineru_tier, str) or mineru_tier not in {
+        "flash",
+        "basic",
+        "standard",
+        "advanced",
+        "unknown",
+    }:
+        raise ValueError("MinerU tier must be flash, basic, standard, advanced, or unknown")
     source_transforms = extensions.get("mineru_source_transforms", {})
     if source_transforms is not None and not isinstance(source_transforms, dict):
         raise ValueError("MinerU source transforms must be an object")
@@ -351,6 +371,8 @@ def mineru_candidate_rows(
                         "tool": "MinerU",
                         "schema": MIDDLE_SCHEMA,
                         "schema_version": MIDDLE_SCHEMA_VERSION,
+                        "mineru_version": producer_version,
+                        "mineru_tier": mineru_tier,
                         "block_type": block_type,
                         "block_index": index,
                         "crop_extent": crop_extent,

@@ -111,7 +111,7 @@ def _iou(
 
 def _validate_candidate(
     record: dict[str, Any], line: int
-) -> tuple[str, int, tuple[float, float, float, float], str, str]:
+) -> tuple[str, int, tuple[float, float, float, float], str, str, str, str]:
     if not isinstance(record, dict):
         raise ValueError(f"Candidate row {line} must be a JSON object")
     crop_id = record.get("crop_id")
@@ -150,12 +150,34 @@ def _validate_candidate(
         raise ValueError(
             f"Candidate row {line} MinerU crop_extent must be body or group"
         )
+    mineru_version = source.get("mineru_version", "unknown")
+    if (
+        not isinstance(mineru_version, str)
+        or not mineru_version.strip()
+        or len(mineru_version) > 64
+    ):
+        raise ValueError(
+            f"Candidate row {line} MinerU version must be a non-empty string of at most 64 characters"
+        )
+    mineru_tier = source.get("mineru_tier", "unknown")
+    if not isinstance(mineru_tier, str) or mineru_tier not in {
+        "flash",
+        "basic",
+        "standard",
+        "advanced",
+        "unknown",
+    }:
+        raise ValueError(
+            f"Candidate row {line} MinerU tier must be flash, basic, standard, advanced, or unknown"
+        )
     return (
         crop_id,
         page,
         _box(record.get("bbox_points"), label=f"Candidate row {line}"),
         block_type,
         crop_extent,
+        mineru_version.strip(),
+        mineru_tier,
     )
 
 
@@ -431,6 +453,8 @@ def score_pdf_detection(
     gold_ids: set[str] = set()
     candidate_ids: set[str] = set()
     candidate_crop_extents: set[str] = set()
+    candidate_mineru_versions: set[str] = set()
+    candidate_mineru_tiers: set[str] = set()
 
     for line, record in enumerate(gold_rows, 1):
         _validate_record(record, line)
@@ -458,12 +482,30 @@ def score_pdf_detection(
         )
 
     for line, record in enumerate(candidate_rows, 1):
-        crop_id, page, bbox, block_type, crop_extent = _validate_candidate(record, line)
+        (
+            crop_id,
+            page,
+            bbox,
+            block_type,
+            crop_extent,
+            mineru_version,
+            mineru_tier,
+        ) = _validate_candidate(record, line)
         candidate_crop_extents.add(crop_extent)
         known_extents = candidate_crop_extents & {"body", "group"}
         if len(known_extents) > 1:
             raise ValueError(
                 "Candidate manifest mixes body and group crop extents; score them in separate runs"
+            )
+        candidate_mineru_versions.add(mineru_version)
+        if len(candidate_mineru_versions) > 1:
+            raise ValueError(
+                "Candidate manifest mixes MinerU versions; score them in separate runs"
+            )
+        candidate_mineru_tiers.add(mineru_tier)
+        if len(candidate_mineru_tiers) > 1:
+            raise ValueError(
+                "Candidate manifest mixes MinerU tiers; score them in separate runs"
             )
         if crop_id in candidate_ids:
             raise ValueError(f"Duplicate crop_id in MinerU candidates: {crop_id}")
@@ -634,6 +676,12 @@ def score_pdf_detection(
         "task": "pdf_chart_region_detection",
         "candidate_crop_extent": next(iter(candidate_crop_extents))
         if len(candidate_crop_extents) == 1
+        else "unknown",
+        "mineru_version": next(iter(candidate_mineru_versions))
+        if len(candidate_mineru_versions) == 1
+        else "unknown",
+        "mineru_tier": next(iter(candidate_mineru_tiers))
+        if len(candidate_mineru_tiers) == 1
         else "unknown",
         "matching": "maximum-cardinality one-to-one bipartite matching, then maximum total IoU; ties use stable crop_id order; edges require IoU >= threshold",
         "coordinate_system": "PDF page points in displayed orientation; page_index is zero-based",
