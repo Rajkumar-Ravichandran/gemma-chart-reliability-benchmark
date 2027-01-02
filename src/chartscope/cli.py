@@ -26,7 +26,7 @@ from .pdf_detection import (
     write_pdf_detection_report,
 )
 from .practice import MAX_GROUPS, write_practice_page
-from .report import write_report, write_saved_report_views
+from .report import verify_report_integrity, write_report, write_saved_report_views
 from .scoring import score_run
 from .template_transfer import generate_template_transfer_dataset
 from .temporal import (
@@ -77,6 +77,12 @@ def _parser() -> argparse.ArgumentParser:
         help="rebuild HTML and SVG views from saved metrics, scored rows, and gallery images",
     )
     render_saved.add_argument("--report", type=Path, required=True)
+
+    verify_report = subparsers.add_parser(
+        "verify-report",
+        help="check a saved score report against its local SHA-256 manifest",
+    )
+    verify_report.add_argument("--report", type=Path, required=True)
 
     compare = subparsers.add_parser("compare", help="compare two matched runs with source-cluster bootstrap")
     compare.add_argument("--data", type=Path, required=True)
@@ -214,6 +220,10 @@ def main(argv: list[str] | None = None) -> int:
             html_report, summary = write_saved_report_views(args.report)
             print(f"HTML report: {html_report}")
             print(f"Summary graphic: {summary}")
+        elif args.command == "verify-report":
+            result = verify_report_integrity(args.report)
+            print(json.dumps(result, indent=2))
+            return 0 if result["passed"] else 1
         elif args.command == "compare":
             result = compare_runs(args.data, args.run_a, args.run_b, draws=args.draws, seed=args.seed)
             print(write_comparison(result, args.out))

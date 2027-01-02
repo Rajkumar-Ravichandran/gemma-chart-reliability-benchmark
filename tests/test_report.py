@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -7,7 +8,12 @@ import pytest
 from chartscope import report as report_module
 from chartscope.cli import main
 from chartscope.inference import run_inference, run_oracle
-from chartscope.report import _chart_alt_text, write_report, write_saved_report_views
+from chartscope.report import (
+    _chart_alt_text,
+    verify_report_integrity,
+    write_report,
+    write_saved_report_views,
+)
 from chartscope.scoring import score_run
 
 
@@ -35,6 +41,7 @@ def test_documented_demo_supports_relative_output_paths(tmp_path: Path, monkeypa
     assert (output / "report.html").is_file()
     assert (output / "metrics.json").is_file()
     assert (output / "summary.svg").is_file()
+    assert (output / "artifact-manifest.json").is_file()
     assert (output / "gallery").is_dir()
     output = capsys.readouterr().out
     assert "Oracle results read source answers" in output
@@ -119,6 +126,52 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert len(set(gallery_alts)) > 1
     metrics = (report_path.parent / "metrics.json").read_text()
     assert str(dataset_dir) not in metrics
+    manifest = json.loads((report_path.parent / "artifact-manifest.json").read_text())
+    assert manifest["schema"] == "chartscope_report_integrity_v1"
+    assert verify_report_integrity(report_path.parent)["passed"]
+    assert all(not Path(row["path"]).is_absolute() for row in manifest["artifacts"])
+
+
+def test_report_integrity_verifier_detects_changed_and_missing_files(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+
+    metrics = report_dir / "metrics.json"
+    metrics.write_text(metrics.read_text() + " ", encoding="utf-8")
+    changed = verify_report_integrity(report_dir)
+    assert not changed["passed"]
+    assert "size mismatch for metrics.json" in changed["errors"]
+
+    metrics.write_text(metrics.read_text().rstrip(), encoding="utf-8")
+    (report_dir / "summary.svg").unlink()
+    missing = verify_report_integrity(report_dir)
+    assert not missing["passed"]
+    assert "report artifact must be a regular file: summary.svg" in missing["errors"]
+
+
+def test_report_integrity_rejects_unsafe_manifest_paths_without_reading_them(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("private sentinel", encoding="utf-8")
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+    manifest_path = report_dir / "artifact-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["path"] = "../outside.txt"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = verify_report_integrity(report_dir)
+
+    assert not result["passed"]
+    assert any("not a safe relative path" in error for error in result["errors"])
+    assert outside.read_text(encoding="utf-8") == "private sentinel"
 
 
 def test_saved_report_views_rebuild_without_changing_scored_results(
@@ -138,10 +191,48 @@ def test_saved_report_views_rebuild_without_changing_scored_results(
     assert html_path.is_file() and summary_path.is_file()
     assert (report_dir / "metrics.json").read_bytes() == metrics_before
     assert (report_dir / "scored_examples.jsonl").read_bytes() == rows_before
+    assert verify_report_integrity(report_dir)["passed"]
     html_report = html_path.read_text()
     assert 'href="report.md"' in html_report
     assert 'src="gallery/' in html_report
+    assert 'href="artifact-manifest.json"' in html_report
     assert "Pipeline fixture" in html_report
+
+
+def test_saved_report_views_reject_changed_source_artifacts(
+    dataset_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+    (report_dir / "metrics.json").write_text("{}\n", encoding="utf-8")
+    (report_dir / "report.html").unlink()
+    (report_dir / "summary.svg").unlink()
+
+    with pytest.raises(ValueError, match="saved report integrity check failed"):
+        write_saved_report_views(report_dir)
+
+    assert not (report_dir / "report.html").exists()
+    assert not (report_dir / "summary.svg").exists()
+
+
+def test_verify_report_cli_returns_failure_for_changed_artifact(
+    dataset_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = tmp_path / "run"
+    report_dir = tmp_path / "report"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    write_report(score_run(dataset_dir, run_dir), report_dir)
+
+    assert main(["verify-report", "--report", str(report_dir)]) == 0
+    assert json.loads(capsys.readouterr().out)["passed"]
+
+    (report_dir / "metrics.json").write_text("changed", encoding="utf-8")
+    assert main(["verify-report", "--report", str(report_dir)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert not result["passed"]
+    assert "size mismatch for metrics.json" in result["errors"]
 
 
 def test_saved_report_views_render_both_outputs_before_replacing_files(
@@ -388,7 +479,14 @@ def test_report_preserves_existing_outputs_when_source_gallery_image_is_missing(
 
 @pytest.mark.parametrize(
     "name",
-    ["metrics.json", "scored_examples.jsonl", "report.md", "report.html", "summary.svg"],
+    [
+        "artifact-manifest.json",
+        "metrics.json",
+        "scored_examples.jsonl",
+        "report.md",
+        "report.html",
+        "summary.svg",
+    ],
 )
 def test_report_refuses_symlinked_output_files_before_writing(
     dataset_dir: Path, tmp_path: Path, name: str
