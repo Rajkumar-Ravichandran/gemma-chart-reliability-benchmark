@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 from chartscope.multichart import (
+    COMPARISON_PREREQUISITES,
     PROTOCOL_VERSION,
+    QUESTIONS,
+    READING_QUESTION_IDS,
     _model_evidence,
     generate_multichart_dataset,
     run_multichart,
@@ -48,7 +51,10 @@ def test_multichart_generation_is_deterministic_and_keeps_gold_out_of_inputs(
     for row in inputs["eval"]:
         assert "answers" not in row
         assert set(row["chart_families"]) <= {"bar", "line", "scatter"}
-        assert set(gold["eval"][0]["answers"]) == {"higher_mean", "larger_range"}
+        assert set(gold["eval"][0]["answers"]) == {qid for qid, _ in QUESTIONS}
+        assert {row["questions"][i]["id"] for i in range(len(QUESTIONS))} == {
+            qid for qid, _ in QUESTIONS
+        }
 
 
 def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
@@ -73,12 +79,10 @@ def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
                     "answers": [
                         {
                             "id": qid,
-                            "answer": gold_by_id[first_bar_pair["example_id"]][
-                                "answers"
-                            ][qid],
+                            "answer": gold_by_id[first_bar_pair["example_id"]]["answers"][qid]["answer"],
                             "abstain": False,
                         }
-                        for qid in ("higher_mean", "larger_range")
+                        for qid, _ in QUESTIONS
                     ]
                 }
             )
@@ -87,7 +91,7 @@ def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
 
     result = score_multichart(multichart_data, run_dir)
     assert result["overall"]["examples"] == 540
-    assert result["overall"]["answers"] == 1080
+    assert result["overall"]["answers"] == 3240
     assert result["overall"]["accuracy"] == pytest.approx(1 / 540)
     assert result["overall"]["parse_rate"] == pytest.approx(1 / 540)
     assert result["overall"]["model_evidence"] is False
@@ -100,7 +104,7 @@ def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
         "scatter-scatter",
     }
     assert all(values["examples"] == 90 for values in result["by_pair"].values())
-    assert all(values["answers"] == 180 for values in result["by_pair"].values())
+    assert all(values["answers"] == 540 for values in result["by_pair"].values())
     assert result["by_pair"]["bar-bar"]["accuracy"] == pytest.approx(1 / 90)
     assert result["by_pair"]["bar-bar"]["parse_rate"] == pytest.approx(1 / 90)
     assert all(
@@ -109,24 +113,63 @@ def test_multichart_fixture_flow_is_labeled_as_pipeline_only(
         if pair != "bar-bar"
     )
     assert all(
-        set(values["by_question"]) == {"higher_mean", "larger_range"}
+        set(values["by_question"]) == {qid for qid, _ in QUESTIONS}
         for values in result["by_pair"].values()
     )
     report = write_multichart_report(result, tmp_path / "report")
     report_text = report.read_text()
     assert "Pipeline fixture only; not model evidence." in report_text
     assert "## Chart-family pairs" in report_text
-    assert "| bar-scatter | 90 | 180 | 0.000 | 0.000 |" in report_text
+    assert "## Stage summary" in report_text
+    assert "## Comparison accuracy by reported-statistic correctness" in report_text
+    assert "| bar-scatter | 90 | 540 | 0.000 | 0.000 |" in report_text
+
+
+def test_multichart_separates_reported_statistics_from_comparison_accuracy(
+    multichart_data: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    run_multichart(multichart_data, run_dir, backend_name="fixture")
+    inputs, gold = validate_multichart_dataset(multichart_data)
+    example = inputs["eval"][0]
+    gold_by_id = {row["example_id"]: row for row in gold["eval"]}
+    answers = gold_by_id[example["example_id"]]["answers"]
+    predictions_path = run_dir / "predictions.jsonl"
+    predictions = [json.loads(line) for line in predictions_path.read_text().splitlines()]
+    predictions[0]["raw_response"] = json.dumps({
+        "answers": [
+            {
+                "id": qid,
+                "answer": (
+                    f"{answers[qid]['answer']:.3f}"
+                    if qid in READING_QUESTION_IDS
+                    else ("B" if answers[qid]["answer"] == "A" else "A")
+                ),
+                "abstain": False,
+            }
+            for qid, _ in QUESTIONS
+        ]
+    })
+    predictions_path.write_text("".join(json.dumps(row) + "\n" for row in predictions))
+
+    result = score_multichart(multichart_data, run_dir)
+    assert result["by_stage"]["reported_chart_statistics"]["accuracy"] == pytest.approx(1 / 540)
+    assert result["by_stage"]["chart_comparisons"]["accuracy"] == 0
+    for qid in COMPARISON_PREREQUISITES:
+        diagnostic = result["comparison_diagnostics"][qid]
+        assert diagnostic["statistics_correct_examples"] == 1
+        assert diagnostic["decision_accuracy_when_statistics_correct"] == 0
+        assert diagnostic["statistics_incorrect_examples"] == 539
+        assert diagnostic["decision_accuracy_when_statistics_incorrect"] == 0
 
 
 def test_multichart_rejects_gold_tampering(multichart_data: Path) -> None:
     path = multichart_data / "gold" / "eval.jsonl"
     records = [json.loads(line) for line in path.read_text().splitlines()]
-    records[0]["answers"]["higher_mean"] = (
-        "A" if records[0]["answers"]["higher_mean"] == "B" else "B"
-    )
+    old_answer = records[0]["answers"]["higher_mean"]["answer"]
+    records[0]["answers"]["higher_mean"]["answer"] = "A" if old_answer == "B" else "B"
     path.write_text("".join(json.dumps(row) + "\n" for row in records))
-    with pytest.raises(ValueError, match="answer does not match"):
+    with pytest.raises(ValueError, match="answers or statistics do not match"):
         validate_multichart_dataset(multichart_data)
 
 

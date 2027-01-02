@@ -49,6 +49,12 @@ Build a reproducible, local benchmark for how reliably Gemma 4 reads and reasons
 - Reports expose task and slice counts, uncertainty, negative controls, and limitations; no single aggregate score is presented without context.
 - The practice page is reproducible from the generated answerability data, works offline, and does not save or send user answers. Browser checks cover both a numeric answer and an abstention.
 
+## Multi-chart stage diagnostics
+
+The multi-chart protocol records four reported statistics (mean and range for each chart) and two final comparisons. It reports statistic extraction and comparison accuracy separately, plus comparison accuracy stratified by whether both required reported statistics are correct. It resamples complete source-seed groups for stage intervals. This follows the evaluation principle of measuring intermediate tasks separately from downstream decisions.
+
+The reported statistics are separate outputs from the same model response as each final comparison. The conditional breakdown is descriptive. It does not reveal hidden reasoning, prove that the model used those exact values, or estimate causal error propagation. The local fixture verifies schema, scoring, and report behavior only. No model result is claimed until a full local inference run is completed.
+
 ## Temporal frame-replay extension
 
 ### Use case
