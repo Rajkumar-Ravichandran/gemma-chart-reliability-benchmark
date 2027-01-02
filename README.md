@@ -69,7 +69,7 @@ The first model run needs internet to fetch the approximately 5.15 GB checkpoint
 
 ### Use a local Magnitude server
 
-ChartScope also supports Magnitude through its local OpenAI-compatible image endpoint. This option is useful when Magnitude can run a vision-capable GGUF model on your hardware. It sends requests only to `127.0.0.1:10100`. It does not accept a remote endpoint or send an API key. Install and start Magnitude, then list its exact model IDs:
+ChartScope also supports Magnitude through its local OpenAI-compatible image endpoint. This option is useful when Magnitude can run a vision-capable GGUF model on your hardware. It sends requests only to `127.0.0.1:10100`. It does not accept a remote endpoint or send an API key. Responses are limited to 8 MiB. Install and start Magnitude, then list its exact model IDs:
 
 ```bash
 curl http://127.0.0.1:10100/inference/v1/models
