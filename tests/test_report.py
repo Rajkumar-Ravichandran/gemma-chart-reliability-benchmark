@@ -90,6 +90,14 @@ def test_report_is_portable_and_labels_fixture_results(dataset_dir: Path, tmp_pa
     assert 'src="gallery/' in html_report
     assert 'href="metrics.json"' in html_report
     assert "No attempted answers to score." in html_report
+    assert 'aria-labelledby="confidence-title"' in html_report
+    assert "Confidence reliability" in html_report
+    assert "Brier score" in html_report
+    assert "Expected calibration error" in html_report
+    assert "Risk-coverage area" in html_report
+    assert "attempted answers with valid confidence values" in html_report
+    assert "source-cluster interval" in html_report
+    assert "No attempted answers have valid confidence values." in html_report
     assert "<script" not in html_report.lower()
     assert "http://" not in html_report and "https://" not in html_report
     gallery_alts = [
@@ -426,12 +434,34 @@ def test_report_renders_confidence_bins_with_oracle_warning(dataset_dir: Path, t
     run_oracle(dataset_dir, run_dir)
 
     report = write_report(score_run(dataset_dir, run_dir), report_dir).read_text()
+    html_report = (report_dir / "report.html").read_text()
 
     assert "source-data oracle reads gold answers and is an upper bound only" in report
     assert "## Confidence calibration bins" in report
     assert "| [0.900, 1.000] | 1440 | 1.000 | 1.000 |" in report
     assert "## Confidence risk-coverage" in report
     assert "| 1.000 | 1.000 | 0.000 |" in report
+    assert "Mean confidence" in html_report
+    assert "Observed accuracy" in html_report
+    assert "calibration-row" in html_report
+    assert "n=1440" in html_report
+
+
+def test_html_report_handles_missing_confidence_bins(dataset_dir: Path, tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_inference(dataset_dir, run_dir, split="eval", backend_name="fixture")
+    scored = score_run(dataset_dir, run_dir)
+    scored["overall"]["confidence_calibration"] = {
+        "expected_calibration_error": None,
+        "bins": [],
+    }
+    scored["overall"]["confidence_cluster_bootstrap"] = {"intervals_95": None}
+
+    html_report = report_module._html_report(scored, [], {})
+
+    assert "No attempted answers have valid confidence values." in html_report
+    assert "Not estimable" in html_report
+    assert "—" in html_report
 
 
 def test_chart_alt_text_reports_default_scale_and_units() -> None:
