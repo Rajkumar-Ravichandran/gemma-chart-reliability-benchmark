@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Expanded the multi-chart benchmark to record chart means and ranges before its paired comparison questions. Reports now separate statistic accuracy from comparison accuracy, add source-seed bootstrap intervals by stage, and show comparison accuracy by reported-statistic correctness. The diagnostic is descriptive and does not claim causal error propagation.
 - Keep the MinerU producer version and parse tier in PDF candidate manifests and score reports. Reject mixed-version or mixed-tier candidate runs so parse-tier comparisons remain reproducible.
 - Keep SVG and HTML report rendering available when malformed score inputs contain integers too large for finite-number checks. Mark those rates and intervals unavailable instead of raising an overflow error.
 

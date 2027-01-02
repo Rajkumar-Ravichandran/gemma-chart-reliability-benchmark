@@ -153,7 +153,7 @@ The MLX backend needs the optional model dependencies and the model checkpoint d
 
 ## Multi-chart reasoning benchmark
 
-The multi-chart suite tests comparative questions that require evidence from both charts. It covers all six unordered pairs of bar, line, and scatter charts. It asks which chart has the higher mean and which has the larger range. The development split has 10 independent source seeds. The evaluation split has 30 disjoint seeds, three held-out styles, and 540 composite images. Gold answers and source values stay outside model inputs. Pair answers have a minimum separation to reduce ambiguous cases.
+The multi-chart suite tests comparative questions that require evidence from both charts. It covers all six unordered pairs of bar, line, and scatter charts. For each pair, it asks for each chart's mean and range, then asks which chart has the higher mean and which has the larger range. The development split has 10 independent source seeds. The evaluation split has 30 disjoint seeds, three held-out styles, and 540 composite images. Gold answers and source values stay outside model inputs. Pair answers have a minimum separation to reduce ambiguous cases.
 
 ```bash
 chartscope multichart demo --out ./artifacts/multichart-demo
@@ -164,7 +164,7 @@ chartscope multichart run --data ./artifacts/multichart-data --split eval --back
 chartscope multichart score --data ./artifacts/multichart-data --run ./artifacts/multichart-run --out ./artifacts/multichart-report
 ```
 
-The report includes overall and per-question accuracy, parse rate, and a source-seed cluster bootstrap interval. It also breaks accuracy and parse rate down by chart-family pair, with per-question accuracy within each pair. This makes weak comparisons visible when an aggregate score hides them. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
+The report includes overall and per-question accuracy, stage-level accuracy for reported chart statistics and final comparisons, and source-seed cluster bootstrap intervals. It breaks results down by chart-family pair and shows comparison accuracy when both required reported statistics are correct. This is a descriptive diagnostic: separate answers do not prove which values the model used or establish causal error propagation. Fixture output validates the pipeline only. It is not model evidence. This suite uses synthetic charts from the existing renderer and does not measure generalization to real charts or other renderers.
 
 The scorer requires predictions for every example in the selected split. It rejects partial runs, even when run metadata declares the same partial set, so a subset cannot be reported as a full-split result.
 

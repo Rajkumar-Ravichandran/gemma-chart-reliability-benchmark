@@ -27,17 +27,26 @@ from .inference import (
     _write_run_outputs,
 )
 from .render import HEIGHT, WIDTH, render_chart
-from .scoring import _answer_map
+from .scoring import _answer_map, _is_correct
 
-PROTOCOL_VERSION = "chartscope-multichart-1.1"
+PROTOCOL_VERSION = "chartscope-multichart-1.2"
 DEV_SEEDS = tuple(range(300, 310))
 EVAL_SEEDS = tuple(range(400, 430))
 DEV_STYLES = ("dev_clean",)
 EVAL_STYLES = ("eval_reference", "eval_rotated", "eval_compact")
 QUESTIONS = (
+    ("mean_a", "What is the arithmetic mean of the y-values in Chart A? Give a number, rounded to at most three decimal places."),
+    ("mean_b", "What is the arithmetic mean of the y-values in Chart B? Give a number, rounded to at most three decimal places."),
+    ("range_a", "What is the range (highest y-value minus lowest y-value) in Chart A? Give a number."),
+    ("range_b", "What is the range (highest y-value minus lowest y-value) in Chart B? Give a number."),
     ("higher_mean", "Which chart (A or B) has the higher average y-value?"),
     ("larger_range", "Which chart (A or B) has the larger range (highest minus lowest y-value)?"),
 )
+READING_QUESTION_IDS = ("mean_a", "mean_b", "range_a", "range_b")
+COMPARISON_PREREQUISITES = {
+    "higher_mean": ("mean_a", "mean_b"),
+    "larger_range": ("range_a", "range_b"),
+}
 _LEGACY_MODEL_BACKENDS = {
     "mlx-gemma-4-e4b-it-4bit",
     "magnitude-local-openai-compatible",
@@ -115,8 +124,12 @@ def _pair_data(seed: int, family_a: str, family_b: str) -> tuple[list[dict[str, 
         labels_b, values_b = _source_data(seed + 10000 + attempts, family_b)
         specs[1] = {**specs[1], "labels": labels_b, "values": values_b}
     answers = {
-        "higher_mean": "A" if stats_a[0] > stats_b[0] else "B",
-        "larger_range": "A" if stats_a[1] > stats_b[1] else "B",
+        "mean_a": {"answer": stats_a[0], "answer_type": "numeric"},
+        "mean_b": {"answer": stats_b[0], "answer_type": "numeric"},
+        "range_a": {"answer": stats_a[1], "answer_type": "numeric"},
+        "range_b": {"answer": stats_b[1], "answer_type": "numeric"},
+        "higher_mean": {"answer": "A" if stats_a[0] > stats_b[0] else "B", "answer_type": "category"},
+        "larger_range": {"answer": "A" if stats_a[1] > stats_b[1] else "B", "answer_type": "category"},
     }
     return specs, {"answers": answers, "statistics": {"A": {"mean": stats_a[0], "range": stats_a[1]}, "B": {"mean": stats_b[0], "range": stats_b[1]}}}
 
@@ -208,8 +221,8 @@ def validate_multichart_dataset(dataset_dir: str | Path) -> tuple[dict[str, list
             for expected_spec, actual_spec in zip(expected_specs, label["chart_specs"], strict=True):
                 if any(actual_spec[k] != expected_spec[k] for k in ("chart_family", "labels", "values", "axis_max")) or actual_spec.get("style_family") != row["style_preset"]:
                     raise ValueError("gold source data does not match its deterministic seed")
-            if label["answers"] != expected["answers"]:
-                raise ValueError("multichart answer does not match source data")
+            if label["answers"] != expected["answers"] or label.get("statistics") != expected["statistics"]:
+                raise ValueError("multichart answers or statistics do not match source data")
         input_by_split[split], gold_by_split[split] = inputs, gold
         seed_sets[split] = {r["source_seed"] for r in inputs}
         style_sets[split] = {r["style_preset"] for r in inputs}
@@ -299,11 +312,26 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
                "answers": {}}
         for qid, _ in QUESTIONS:
             item = parsed.get(qid) if parsed and set(parsed) == {key for key, _ in QUESTIONS} else None
-            valid = item is not None and isinstance(item.get("abstain"), bool) and item.get("abstain") is False and isinstance(item.get("answer"), str)
-            prediction = item.get("answer", "") if valid else None
-            normalized = prediction.strip().upper() if isinstance(prediction, str) else None
-            correct = normalized == label["answers"][qid] if normalized in {"A", "B"} else False
-            row["answers"][qid] = {"gold": label["answers"][qid], "prediction": normalized, "parse_ok": valid, "correct": correct}
+            valid = (
+                item is not None
+                and isinstance(item.get("abstain"), bool)
+                and item.get("abstain") is False
+                and "answer" in item
+            )
+            prediction = item.get("answer") if valid else None
+            gold_answer = label["answers"][qid]
+            correct, absolute_error = _is_correct(prediction, gold_answer) if valid else (False, None)
+            if not correct and gold_answer["answer_type"] == "category":
+                prediction = prediction.strip().upper() if isinstance(prediction, str) else prediction
+                correct = prediction == gold_answer["answer"]
+            row["answers"][qid] = {
+                "gold": gold_answer["answer"],
+                "answer_type": gold_answer["answer_type"],
+                "prediction": prediction,
+                "parse_ok": valid,
+                "correct": correct,
+                "absolute_error": absolute_error,
+            }
         rows.append(row)
     groups: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -338,16 +366,59 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
                 for qid, _ in QUESTIONS
             },
         }
-    rng = random.Random(20261220)
-    estimates = []
     group_keys = sorted(groups)
-    if len(group_keys) >= 2:
+    all_question_ids = tuple(qid for qid, _ in QUESTIONS)
+    comparison_ids = tuple(COMPARISON_PREREQUISITES)
+    reading_answers = [row["answers"][qid] for row in rows for qid in READING_QUESTION_IDS]
+    comparison_answers = [row["answers"][qid] for row in rows for qid in comparison_ids]
+
+    def stage_metrics(answers: list[dict[str, Any]]) -> dict[str, Any]:
+        count = len(answers)
+        return {
+            "answers": count,
+            "parse_rate": sum(answer["parse_ok"] for answer in answers) / count if count else None,
+            "accuracy": sum(answer["correct"] for answer in answers) / count if count else None,
+        }
+
+    comparison_diagnostics: dict[str, dict[str, Any]] = {}
+    for comparison_id, prerequisites in COMPARISON_PREREQUISITES.items():
+        eligible = [
+            row for row in rows
+            if all(row["answers"][qid]["correct"] for qid in prerequisites)
+        ]
+        ineligible = [
+            row for row in rows
+            if not all(row["answers"][qid]["correct"] for qid in prerequisites)
+        ]
+        comparison_diagnostics[comparison_id] = {
+            "examples": len(rows),
+            "statistics_correct_examples": len(eligible),
+            "decision_accuracy_when_statistics_correct": (
+                sum(row["answers"][comparison_id]["correct"] for row in eligible) / len(eligible)
+                if eligible else None
+            ),
+            "statistics_incorrect_examples": len(ineligible),
+            "decision_accuracy_when_statistics_incorrect": (
+                sum(row["answers"][comparison_id]["correct"] for row in ineligible) / len(ineligible)
+                if ineligible else None
+            ),
+        }
+
+    def cluster_interval(question_ids: tuple[str, ...], seed_offset: int) -> list[float] | None:
+        if len(group_keys) < 2:
+            return None
+        rng = random.Random(20261220 + seed_offset)
+        estimates = []
         for _ in range(2000):
             chosen = [rng.choice(group_keys) for _ in group_keys]
-            sample = [r for key in chosen for r in groups[key]]
-            n = sum(len(r["answers"]) for r in sample)
-            estimates.append(sum(a["correct"] for r in sample for a in r["answers"].values()) / n)
+            sample_answers = [
+                row["answers"][qid]
+                for key in chosen for row in groups[key] for qid in question_ids
+            ]
+            estimates.append(sum(answer["correct"] for answer in sample_answers) / len(sample_answers))
         estimates.sort()
+        return [estimates[49], estimates[1949]]
+
     report = {
         "run": metadata,
         "overall": {
@@ -360,12 +431,17 @@ def score_multichart(dataset_dir: str | Path, run_dir: str | Path) -> dict[str, 
             ),
             "accuracy": correct / total if total else None,
             "source_seed_groups": len(groups),
-            "accuracy_95_cluster_bootstrap": (
-                [estimates[49], estimates[1949]] if estimates else None
-            ),
+            "accuracy_95_cluster_bootstrap": cluster_interval(all_question_ids, 0),
             "bootstrap_unit": "source seed; all family pairs, questions, and styles stay together",
             "model_evidence": model_evidence,
         },
+        "by_stage": {
+            "reported_chart_statistics": stage_metrics(reading_answers),
+            "chart_comparisons": stage_metrics(comparison_answers),
+            "reported_chart_statistics_accuracy_95_cluster_bootstrap": cluster_interval(READING_QUESTION_IDS, 1),
+            "chart_comparison_accuracy_95_cluster_bootstrap": cluster_interval(comparison_ids, 2),
+        },
+        "comparison_diagnostics": comparison_diagnostics,
         "by_question": {
             qid: {
                 "n": sum(qid in row["answers"] for row in rows),
@@ -422,6 +498,39 @@ def write_multichart_report(result: dict[str, Any], output_dir: str | Path) -> P
     for qid, values in result["by_question"].items():
         value = f"{values['accuracy']:.3f}" if values["accuracy"] is not None else "not available"
         lines.append(f"| {qid} | {values['n']} | {value} |")
+    stage = result["by_stage"]
+    reading_ci = stage["reported_chart_statistics_accuracy_95_cluster_bootstrap"]
+    comparison_ci = stage["chart_comparison_accuracy_95_cluster_bootstrap"]
+    reading_ci_text = f"[{reading_ci[0]:.3f}, {reading_ci[1]:.3f}]" if reading_ci else "not available"
+    comparison_ci_text = f"[{comparison_ci[0]:.3f}, {comparison_ci[1]:.3f}]" if comparison_ci else "not available"
+
+    def metric_text(value: float | None) -> str:
+        return f"{value:.3f}" if value is not None else "not available"
+
+    lines += [
+        "",
+        "## Stage summary",
+        "",
+        "| Stage | Answers | Parse rate | Accuracy | 95% source-group interval |",
+        "| --- | ---: | ---: | ---: | ---: |",
+        f"| Reported chart statistics | {stage['reported_chart_statistics']['answers']} | {metric_text(stage['reported_chart_statistics']['parse_rate'])} | {metric_text(stage['reported_chart_statistics']['accuracy'])} | {reading_ci_text} |",
+        f"| Chart comparisons | {stage['chart_comparisons']['answers']} | {metric_text(stage['chart_comparisons']['parse_rate'])} | {metric_text(stage['chart_comparisons']['accuracy'])} | {comparison_ci_text} |",
+        "",
+        "## Comparison accuracy by reported-statistic correctness",
+        "",
+        "This is a descriptive diagnostic. It does not prove which intermediate values a model used or establish causal error propagation.",
+        "",
+        "| Comparison | Both required statistics correct | Decision accuracy when both are correct | Decision accuracy when either is incorrect |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for qid, values in result["comparison_diagnostics"].items():
+        accurate_when_correct = values["decision_accuracy_when_statistics_correct"]
+        accurate_when_incorrect = values["decision_accuracy_when_statistics_incorrect"]
+        correct_text = f"{accurate_when_correct:.3f}" if accurate_when_correct is not None else "not available"
+        incorrect_text = f"{accurate_when_incorrect:.3f}" if accurate_when_incorrect is not None else "not available"
+        lines.append(
+            f"| {qid} | {values['statistics_correct_examples']} | {correct_text} | {incorrect_text} |"
+        )
     if result.get("by_pair"):
         lines += [
             "",
@@ -448,6 +557,8 @@ def write_multichart_report(result: dict[str, Any], output_dir: str | Path) -> P
                 )
                 lines.append(f"| {pair} | {qid} | {question['n']} | {accuracy} |")
     lines += [
+        "",
+        "Reported statistics are separate model outputs. The conditional comparison breakdown is descriptive; it does not prove which intermediate values the model used or establish causal error propagation.",
         "",
         "The evaluation uses synthetic charts from one renderer. Do not generalize this result to real-world charts.",
     ]
