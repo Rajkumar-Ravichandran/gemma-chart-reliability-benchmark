@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Recompute the Gemma 4 answerability report's confidence intervals from its retained scored examples. The saved intervals did not agree with the benchmark's current cluster-bootstrap calculation. Regenerate the offline report and verify all 11 artifacts.
 - Add a local integrity manifest to score reports. Verify each standard report artifact and gallery image after transfer, and block saved-view regeneration when source artifacts no longer match the manifest.
 - Reject oversized JSON integers in PDF geometry, numeric answers, and detection thresholds with clear input errors instead of leaking `OverflowError`.
 - Show readable names for chart evaluation conditions in HTML and SVG reports. Label the doubled-value stress condition separately from visual styles, and keep stable preset IDs in machine-readable artifacts.

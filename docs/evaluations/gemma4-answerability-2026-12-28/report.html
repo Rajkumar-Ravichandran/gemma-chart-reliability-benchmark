@@ -43,6 +43,17 @@
     .accuracy-track { display: block; height: .7rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }
     .accuracy-fill { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
     .accuracy-value { text-align: right; font-size: .9rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .confidence-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+    .calibration-chart { display: grid; gap: .65rem; margin: 1.2rem 0 0; padding: 0; list-style: none; }
+    .calibration-row { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(5rem, 1fr) minmax(5.5rem, 6rem); gap: .75rem; align-items: center; }
+    .calibration-tracks { display: grid; gap: .25rem; }
+    .calibration-track { display: block; height: .42rem; overflow: hidden; border-radius: 999px; background: #e7ecf3; }
+    .calibration-fill { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+    .calibration-track.observed .calibration-fill { background: #198754; }
+    .calibration-values { text-align: right; font-size: .86rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .7rem 0 0; color: var(--muted); font-size: .82rem; }
+    .legend span::before { content: ""; display: inline-block; width: .65rem; height: .65rem; margin-right: .35rem; border-radius: 50%; background: var(--blue); }
+    .legend .legend-observed::before { background: #198754; }
     .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .7rem; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
     th, td { padding: .7rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -60,8 +71,9 @@
     .case-copy dd { font-weight: 500; }
     .empty, .limits { color: var(--muted); }
     footer { padding: 1.1rem 0 2rem; color: var(--muted); font-size: .85rem; }
-    @media (max-width: 760px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cases { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .metric-grid, .confidence-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cases { grid-template-columns: 1fr; } }
     @media (max-width: 600px) {
+      .confidence-grid { grid-template-columns: 1fr; }
       .table-scroll { overflow: visible; border: 0; }
       table, tbody { display: block; width: 100%; }
       thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -70,6 +82,7 @@
       tbody th { display: block; padding: .35rem 0 .55rem; border-bottom: 1px solid var(--line); white-space: normal; }
       tbody td { display: grid; grid-template-columns: minmax(5.5rem, .8fr) minmax(0, 1.2fr); gap: .75rem; padding: .4rem 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
       tbody td::before { content: attr(data-label); color: var(--muted); font-size: .78rem; font-weight: 650; text-align: left; }
+      .calibration-row { grid-template-columns: minmax(6rem, .9fr) minmax(3rem, 1fr) minmax(4.5rem, .7fr); gap: .45rem; }
     }
     @media (max-width: 420px) { .shell { width: min(calc(100% - 1rem), 1160px); } .metric-grid { gap: .5rem; } .metric-card { padding: .75rem; } .meta { gap: .5rem; } .case-copy dl div { grid-template-columns: 5rem minmax(0, 1fr); } }
   </style>
@@ -80,7 +93,7 @@
     <p class="eyebrow">ChartScope · Local benchmark</p>
     <h1>Evaluation report</h1>
     <p class="lede">A concise view of chart-reading results, with the full audit trail and per-example scores available alongside this page.</p>
-    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a></nav>
+    <nav class="links" aria-label="Report files"><a href="report.md">Full Markdown report</a><a href="metrics.json">Run metrics</a><a href="scored_examples.jsonl">Per-question scores</a><a href="summary.svg">Summary graphic (SVG)</a><a href="artifact-manifest.json">Integrity manifest</a></nav>
     
   </header>
   <main id="main" class="shell">
@@ -91,9 +104,9 @@
 <article class="metric-card"><h3>Answer coverage</h3><p class="metric">87.8%</p><p>Share of questions with an answer.</p></article>
 <article class="metric-card"><h3>Valid responses</h3><p class="metric">100.0%</p><p>Share that passed response parsing.</p></article></div>
       <p class="ci"><strong>95% source-cluster interval for all-answer accuracy:</strong> 0.322 to 0.348</p>
-      <h3 class="subheading">Accuracy by visual style</h3>
-      <p class="ci">All-question accuracy, including required abstentions. The full comparison table follows below.</p>
-      <ul class="accuracy-chart" aria-label="Accuracy by visual style"><li class="accuracy-row"><span class="accuracy-label">eval_reference</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 31.11%"></span></span><span class="accuracy-value">31.1%</span></li><li class="accuracy-row"><span class="accuracy-label">irrelevant_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 33.33%"></span></span><span class="accuracy-value">33.3%</span></li><li class="accuracy-row"><span class="accuracy-label">target_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 36.67%"></span></span><span class="accuracy-value">36.7%</span></li></ul>
+      <h3 class="subheading">Accuracy by evaluation condition</h3>
+      <p class="ci">All-question accuracy, including required abstentions. Conditions include visual-style variants and a doubled-value stress condition. The full comparison table follows below.</p>
+      <ul class="accuracy-chart" aria-label="Accuracy by evaluation condition"><li class="accuracy-row"><span class="accuracy-label">Reference</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 31.11%"></span></span><span class="accuracy-value">31.1%</span></li><li class="accuracy-row"><span class="accuracy-label">irrelevant_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 33.33%"></span></span><span class="accuracy-value">33.3%</span></li><li class="accuracy-row"><span class="accuracy-label">target_missing</span><span class="accuracy-track" aria-hidden="true"><span class="accuracy-fill" style="width: 36.67%"></span></span><span class="accuracy-value">36.7%</span></li></ul>
       <h3 class="subheading">Run details</h3>
       <dl class="meta"><div><dt>Backend</dt><dd>mlx-gemma-4-e4b-it-4bit</dd></div>
 <div><dt>Control</dt><dd>image</dd></div>
@@ -105,8 +118,9 @@
     <section class="panel" aria-labelledby="breakdown-title">
       <h2 id="breakdown-title" class="section-heading">Performance breakdown</h2>
       <section class="report-section"><h3>Task performance</h3><div class="table-scroll" role="region" aria-label="Task performance table" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Answers</th><th scope="col">Accuracy</th><th scope="col">Coverage</th><th scope="col">Numeric MAE</th></tr></thead><tbody><tr><th scope="row">answerability</th><td data-label="Answers">270</td><td data-label="Accuracy">33.7%</td><td data-label="Coverage">87.8%</td><td data-label="Numeric MAE">8.625</td></tr></tbody></table></div></section>
-      <section class="report-section"><h3>Visual style performance</h3><div class="table-scroll" role="region" aria-label="Visual style performance table" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Answers</th><th scope="col">Accuracy</th><th scope="col">Coverage</th><th scope="col">Numeric MAE</th></tr></thead><tbody><tr><th scope="row">eval_reference</th><td data-label="Answers">90</td><td data-label="Accuracy">31.1%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.317</td></tr><tr><th scope="row">irrelevant_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">33.3%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.933</td></tr><tr><th scope="row">target_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">36.7%</td><td data-label="Coverage">63.3%</td><td data-label="Numeric MAE">—</td></tr></tbody></table></div></section>
+      <section class="report-section"><h3>Evaluation condition performance</h3><div class="table-scroll" role="region" aria-label="Evaluation condition performance table" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Answers</th><th scope="col">Accuracy</th><th scope="col">Coverage</th><th scope="col">Numeric MAE</th></tr></thead><tbody><tr><th scope="row">Reference</th><td data-label="Answers">90</td><td data-label="Accuracy">31.1%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.317</td></tr><tr><th scope="row">irrelevant_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">33.3%</td><td data-label="Coverage">100.0%</td><td data-label="Numeric MAE">8.933</td></tr><tr><th scope="row">target_missing</th><td data-label="Answers">90</td><td data-label="Accuracy">36.7%</td><td data-label="Coverage">63.3%</td><td data-label="Numeric MAE">—</td></tr></tbody></table></div></section>
     </section>
+    <section class="panel" aria-labelledby="confidence-title"><h2 id="confidence-title" class="section-heading">Confidence reliability</h2><p class="ci">Scores use attempted answers with valid confidence values. Lower Brier, calibration error, and risk-coverage area are better. Intervals resample source clusters.</p><div class="confidence-grid"><article class="metric-card"><h3>Brier score</h3><p class="metric">0.754</p><p>n=237</p><p>95% source-cluster interval: 0.743 to 0.767</p></article><article class="metric-card"><h3>Expected calibration error</h3><p class="metric">0.754</p><p>n=237</p><p>95% source-cluster interval: 0.744 to 0.767</p></article><article class="metric-card"><h3>Risk-coverage area</h3><p class="metric">0.754</p><p>n=237</p><p>95% source-cluster interval: 0.744 to 0.767</p></article></div><h3 class="subheading">Confidence versus observed accuracy</h3><p class="ci">Each row compares mean reported confidence with observed accuracy inside that bin.</p><ul class="calibration-chart" aria-label="Mean confidence and observed accuracy by confidence bin"><li class="calibration-row"><span class="accuracy-label">0.800–0.900 confidence; n=1</span><span class="calibration-tracks"><span class="calibration-track"><span class="calibration-fill" style="width:80.00%"></span></span><span class="calibration-track observed"><span class="calibration-fill" style="width:0.00%"></span></span></span><span class="calibration-values">80.0% / 0.0%</span></li><li class="calibration-row"><span class="accuracy-label">0.900–1.000 confidence; n=236</span><span class="calibration-tracks"><span class="calibration-track"><span class="calibration-fill" style="width:100.00%"></span></span><span class="calibration-track observed"><span class="calibration-fill" style="width:24.58%"></span></span></span><span class="calibration-values">100.0% / 24.6%</span></li></ul><p class="legend"><span class="legend-confidence">Mean confidence</span><span class="legend-observed">Observed accuracy</span></p></section>
     <section class="panel" aria-labelledby="examples-title">
       <h2 id="examples-title" class="section-heading">Example answers</h2>
       <p class="lede">The gallery contains a deterministic sample of correct and incorrect answers. Use the Markdown report for full metric definitions and interpretation limits.</p>

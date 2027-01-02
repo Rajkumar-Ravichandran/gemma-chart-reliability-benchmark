@@ -1,0 +1,65 @@
+{
+  "algorithm": "sha256",
+  "artifacts": [
+    {
+      "path": "metrics.json",
+      "sha256": "89f63f0480a201b0f13e4cec9d703be5c45d6883eadace7e30b29b9099a77b45",
+      "size_bytes": 48792
+    },
+    {
+      "path": "scored_examples.jsonl",
+      "sha256": "12d5ad562b9faac459802838c08ba90d258a02a77a5875da47a40ca4da7c6209",
+      "size_bytes": 376726
+    },
+    {
+      "path": "report.md",
+      "sha256": "10a2280c1fffd88dca29e5ba61d622fa76358554a4b5c1481397398e824edeab",
+      "size_bytes": 11307
+    },
+    {
+      "path": "report.html",
+      "sha256": "e67aab6e758537dfd27a59ee1f85c93866e44f3e93207bde07488caf9cc73e1d",
+      "size_bytes": 24426
+    },
+    {
+      "path": "summary.svg",
+      "sha256": "8b6f9a6539314d6254cccc58482aa107c35980ce366e6862acd83cdb7db9f1ea",
+      "size_bytes": 4446
+    },
+    {
+      "path": "gallery/answerability-bar-0200-intact-36bbb9d2ed.png",
+      "sha256": "efe7d949ec7ae083d2c7723076257c6bdb2f1ff680f4ad164bdcec1d6a0fdba3",
+      "size_bytes": 14436
+    },
+    {
+      "path": "gallery/answerability-bar-0200-irrelevant_missing-dad0f0418e.png",
+      "sha256": "75ca8318a2ea662f50b0d09fa94676a940c050dc6c19c440ff1151d2352160ac",
+      "size_bytes": 14212
+    },
+    {
+      "path": "gallery/answerability-line-0200-intact-7de18a513d.png",
+      "sha256": "3a6c272dc74839849175ad40450f71af7a3499ee10bd5cf7e27de8aca805a478",
+      "size_bytes": 15874
+    },
+    {
+      "path": "gallery/answerability-line-0200-irrelevant_missing-730161f837.png",
+      "sha256": "7f6b1bc1d62c175acb6c4b9f771fd5fce872abe1d6baa4747a4b405e5e4d2e08",
+      "size_bytes": 15368
+    },
+    {
+      "path": "gallery/answerability-scatter-0200-intact-df16ce29bf.png",
+      "sha256": "1b7ebf2437277fe2215746952faf604f14f96d9bd92edb3ee7d5c564962afdce",
+      "size_bytes": 15077
+    },
+    {
+      "path": "gallery/answerability-scatter-0200-irrelevant_missing-883f59ee0a.png",
+      "sha256": "ae8a178c3ab0617b344dad62c6af1b5828be9d53162e809c5d066cdde8d1757b",
+      "size_bytes": 14681
+    }
+  ],
+  "limits": [
+    "detects missing or changed listed files; it does not prove who created them",
+    "the manifest is not signed and does not prove result correctness"
+  ],
+  "schema": "chartscope_report_integrity_v1"
+}

@@ -23,7 +23,7 @@
 | Confidence Brier score (attempted answers only) | 0.754 (n=237) |
 | Confidence expected calibration error (10 equal-width bins; attempted answers) | 0.754 (n=237) |
 | Confidence risk-coverage area (attempted answers; lower is better) | 0.754 (n=237; base risk=0.755) |
-| 95% source-cluster bootstrap CI: Brier / ECE / risk-coverage area | [0.658, 0.702] / [0.659, 0.703] / [0.655, 0.693] |
+| 95% source-cluster bootstrap CI: Brier / ECE / risk-coverage area | [0.743, 0.767] / [0.744, 0.767] / [0.744, 0.767] |
 | Mean inference latency | 4.646 seconds/chart |
 | 95% cluster-bootstrap CI for accuracy | [0.322, 0.348] |
 | Independent source seed clusters | 30 |
