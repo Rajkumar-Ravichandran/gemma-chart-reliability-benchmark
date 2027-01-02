@@ -23,6 +23,15 @@ ANSWER_TYPES = {"category", "numeric"}
 SAFE_CROP_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
+def _is_finite_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -88,12 +97,7 @@ def _validate_record(record: dict[str, Any], line_number: int) -> None:
     if (
         not isinstance(bbox, list)
         or len(bbox) != 4
-        or any(
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-            for value in bbox
-        )
+        or any(not _is_finite_number(value) for value in bbox)
         or bbox[0] < 0
         or bbox[1] < 0
         or bbox[2] <= bbox[0]
@@ -174,11 +178,7 @@ def _validate_record(record: dict[str, Any], line_number: int) -> None:
             )
         if answer["answer_type"] == "numeric":
             value = answer["answer"]
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-            ):
+            if not _is_finite_number(value):
                 raise ValueError(
                     f"Manifest row {line_number} numeric answer {question_id!r} must be finite"
                 )
@@ -216,9 +216,7 @@ def _validate_output_directory(root: Path) -> None:
         raise ValueError(f"Output directory must be empty: {root}")
 
 
-def _build_pdf_corpus_staged(
-    manifest: Path, root: Path
-) -> dict[str, Any]:
+def _build_pdf_corpus_staged(manifest: Path, root: Path) -> dict[str, Any]:
     """Render annotated PDF rectangles and write isolated model input/gold files.
 
     Manifest coordinates use zero-based PDF page indices and page-point coordinates in
